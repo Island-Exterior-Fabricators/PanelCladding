@@ -122,7 +122,7 @@ Empty tracks are dropped until none remain, and since 2026-10-06 all new segment
 Reading continuous guides as merges left new curves merged, which users did not want.
 Merges now come only from the editor, PCcrvTemplate or sync.
 
-**Status:** current
+**Status:** current; "writes nothing unless every panel has an applicable guide" superseded on 2026-12-01 by "PCcreate skips a panel without applicable guides and creates the rest" (a panel without one is still never reset)
 
 ### 2026-08-18 — Sync trusts geometry, not stored ids or grid indices
 
@@ -778,5 +778,21 @@ The team works with the maintain role and will not have administrator rights, so
 The pre-push hook already runs everything the workflow ran, and more; what CI added was a run on a clean checkout of the exact commit, a run for every push whoever made it, and a run on the merge result, which the three practices above stand in for.
 
 **Other options:** Keeping the workflow for a runner that may come later, which leaves a pending check on every pull request; asking an organization administrator for one runner shared by every repository; one runner per repository, which needs an administrator for each.
+
+**Status:** current
+
+### 2026-12-01 — PCcreate skips a panel without applicable guides and creates the rest
+
+**Chosen:** A problem that belongs to one panel no longer stops `PCcreate`.
+That panel is skipped and left unchanged, its reason is printed on the command line, and it stays selected; the other panels get their grid in the same Undo record.
+Panel problems are: no applicable guide (`PANEL_CLADDING_CREATE_APPLICABLE_GUIDES_REQUIRED`), an invalid extent, a frame that cannot be built, a grid or topology that cannot be encoded, and a panel that is not a Brep.
+Failures that are not about one panel (no saved document, no panel or curve selected, a selected curve not found, Rhino refusing a write) still stop the run and roll it back.
+A run in which every panel is skipped succeeds, changes nothing and opens no Undo record.
+
+**Why:** The owner found that one panel without cutting curves stopped the whole batch, so no panel got its grid.
+They accept that such a panel gets no values, as long as the other panels run.
+A skipped panel is still never reset to a 1x1 grid, which was the reason for the 2026-08-18 rule, and `PCbake`, `PCsyncSrf`, `PCsyncCrv` and `PCcrvTemplate` already skip problem panels the same way.
+
+**Other options:** Skipping only panels without applicable guides and still stopping on the other panel problems; failing the run when every panel is skipped; marking skipped panels with text dots as `PCbake` does.
 
 **Status:** current

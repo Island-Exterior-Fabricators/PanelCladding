@@ -528,12 +528,16 @@ public sealed class PanelCladdingCreatePlan
 {
     public IReadOnlyList<PanelCladdingCreatePanelPlan> Panels { get; init; } =
         Array.Empty<PanelCladdingCreatePanelPlan>();
+    public IReadOnlyList<Guid> SkippedPanelIds { get; init; } = Array.Empty<Guid>();
+    public IReadOnlyList<string> Issues { get; init; } = Array.Empty<string>();
 }
 
 public sealed class PanelCladdingCreateResult
 {
     public IReadOnlyList<Guid> SelectedPanelIds { get; init; } = Array.Empty<Guid>();
     public IReadOnlyList<Guid> UpdatedPanelIds { get; init; } = Array.Empty<Guid>();
+    public IReadOnlyList<Guid> SkippedPanelIds { get; init; } = Array.Empty<Guid>();
+    public IReadOnlyList<string> Issues { get; init; } = Array.Empty<string>();
     public int HorizontalOffsetCount { get; init; }
     public int VerticalOffsetCount { get; init; }
     public int CellCount { get; init; }

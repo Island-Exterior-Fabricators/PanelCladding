@@ -220,7 +220,7 @@ Managed objects are generated from panel attributes by PCbake and read back by P
 2. **Read**: the `Live/` service resolves `RhinoDoc.ActiveDoc` and requires its path to equal the passed path (`FILE_NOT_ACTIVE`, `ACTIVE_DOC_UNSAVED`), then builds Domain snapshots.
    `LivePanelCladdingRepository.ReadLayout` measures the panel in its frame and parses keys.
 3. **Plan**: a pure `Svc/` planner validates the whole batch and returns writes/deletes.
-   Nothing is mutated when any panel fails (PCsync and PCbake instead report per-panel issues, skip those panels and select them; PCbake also marks them with dots).
+   Nothing is mutated when any panel fails (PCcreate, PCsync and PCbake instead report per-panel issues, skip those panels and select them; PCbake also marks them with dots).
 4. **Prepare**: proposed `ObjectAttributes` are duplicates of the originals with the plan applied, then `LivePanelCladdingCidService.Normalize`: rename `CW_9.xx` to `UD_` keys, lowercase the role, write canonical `UD_FRAME_CONFIG` and its `CW_1.08` code, rewrite the panel CID and name.
    The editor save, PCcreate, PCmatchSrf/Crv, PCsync and PCbake (source panels) normalize fully; PCcrvTemplate applies only the `UD_` rename and the frame-config code; PCpid writes identity itself; PCclear only deletes.
 5. **Apply** in one Undo record named for the operation (`BeginUndoRecord`/`EndUndoRecord`), e.g. "Save Panel Cladding Attributes", "Clear Panel Cladding", "Match Panel Cladding".
@@ -249,7 +249,7 @@ Registered once in `PanelCladdingEditorPlugin.OnLoad`; they are not commands.
 
 | Command | Reads | Writes | Planner / adapter |
 | --- | --- | --- | --- |
-| PCcreate | Panels + H/V guide curves | Offsets, `UD_FRAME_CONFIG` (no merges), unit dimensions, CID; deletes old offsets, topology, assignments, retired keys; deletes the logic only when it no longer fits the grid | `Svc/PanelCladdingCreatePlanningService.cs`, `Live/LivePanelCladdingCreateService.cs` |
+| PCcreate | Panels + H/V guide curves | Offsets, `UD_FRAME_CONFIG` (no merges), unit dimensions, CID; deletes old offsets, topology, assignments, retired keys; deletes the logic only when it no longer fits the grid; a panel without an applicable guide or with another panel problem is skipped, reported and selected | `Svc/PanelCladdingCreatePlanningService.cs`, `Live/LivePanelCladdingCreateService.cs` |
 | PCeditor save | Layout | Scope `Extrusions`: offsets, topology, assignments, dimensions; `Cladding`: logic + `CW_4`; `Both` | `Application/Services/PanelCladdingSaveService.cs` |
 | PCclear | Panels | Deletes cell, logic, topology, assignment and retired keys; keeps offsets and identity | `Svc/PanelCladdingClearPlanningService.cs` (`PanelCladdingKeyService.IsClearableCladdingAssignmentKey`) |
 | PCmatchSrf | One configured source, targets | Target `CW_4` + logic only (offsets and topology stay); the same physical grid copies the source graph verbatim, otherwise a region mapping from `Svc/PanelCladdingMatchFeasibilityService.cs`; an unconfigured source fails `PANEL_CLADDING_MATCH_SOURCE_NOT_CONFIGURED` | `Svc/PanelCladdingMatchPlanningService.cs`, `Live/LivePanelCladdingMatchService.cs` |

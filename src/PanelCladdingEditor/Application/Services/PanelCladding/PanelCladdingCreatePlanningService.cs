@@ -31,18 +31,24 @@ public sealed partial class PanelCladdingCreatePlanningService
         }
 
         var plans = new List<PanelCladdingCreatePanelPlan>(panels.Length);
+        var skippedPanelIds = new List<Guid>();
+        var issues = new List<string>();
         foreach (PanelCladdingCreatePanelSnapshot panel in panels)
         {
             OperationResponse<PanelCladdingCreatePanelPlan> planned = CreatePanelPlan(panel);
             if (!planned.Success || planned.Data is null)
             {
-                return OperationResponse<PanelCladdingCreatePlan>.Fail(planned.Message);
+                skippedPanelIds.Add(panel.ObjectId);
+                issues.Add(planned.Message);
+                continue;
             }
             plans.Add(planned.Data);
         }
         return OperationResponse<PanelCladdingCreatePlan>.Ok(new PanelCladdingCreatePlan
         {
-            Panels = plans
+            Panels = plans,
+            SkippedPanelIds = skippedPanelIds,
+            Issues = issues
         });
     }
 

@@ -16,14 +16,14 @@ internal static class Program
     {
         VerifyContinuousGridSpawnsSegments();
         VerifyScreenshotTopology();
-        VerifyDanglingAndCascadingGuidesReject();
+        VerifyDanglingAndCascadingGuidesSkip();
         VerifySeparateCurvesDoNotInventMerge();
         VerifyCurveMaskMatch();
         VerifyCurveAssignmentMatch();
         VerifyCommandContract();
         Console.WriteLine("[OK] PCcreate infers closed atomic segments and logical cells from on-panel guides.");
         Console.WriteLine("[OK] Continuous and split guides default to segmented curves; a 2H/2V grid emits twelve intermediate segments.");
-        Console.WriteLine("[OK] PCcreate rejects endpoint-only and cascading dangling guides.");
+        Console.WriteLine("[OK] PCcreate skips a panel whose only guides are endpoint-only or cascading dangling guides.");
         Console.WriteLine("[OK] PCmatchCrv transfers sparse masks and full extrusion assignments across equal H/V counts.");
     }
 
@@ -111,12 +111,12 @@ internal static class Program
             "The endpoint-only guide was not reported and ignored.");
     }
 
-    private static void VerifyDanglingAndCascadingGuidesReject()
+    private static void VerifyDanglingAndCascadingGuidesSkip()
     {
         var planner = new PanelCladdingCreatePlanningService(new PanelCladdingKeyService());
         OperationResponse<PanelCladdingCreatePlan> endpointOnly = planner.CreatePlan(
             [Snapshot([Guide("20000000-0000-0000-0000-000000000001", (-10d, 40d), (0d, 40d), false)])]);
-        RequireFailure(endpointOnly, "APPLICABLE_GUIDES_REQUIRED");
+        RequireSkippedWithoutGuides(endpointOnly);
 
         OperationResponse<PanelCladdingCreatePlan> cascading = planner.CreatePlan(
             [Snapshot(new[]
@@ -124,7 +124,16 @@ internal static class Program
                 Guide("20000000-0000-0000-0000-000000000002", (0d, 50d), (40d, 50d)),
                 Guide("20000000-0000-0000-0000-000000000003", (40d, 10d), (40d, 40d))
             })]);
-        RequireFailure(cascading, "APPLICABLE_GUIDES_REQUIRED");
+        RequireSkippedWithoutGuides(cascading);
+    }
+
+    private static void RequireSkippedWithoutGuides(OperationResponse<PanelCladdingCreatePlan> response)
+    {
+        PanelCladdingCreatePlan plan = Required(response);
+        Require(plan.Panels.Count == 0 && plan.SkippedPanelIds.SequenceEqual(new[] { SourceId }) &&
+                plan.Issues.Count == 1 &&
+                plan.Issues[0].Contains("APPLICABLE_GUIDES_REQUIRED", StringComparison.Ordinal),
+            $"Expected the panel to be skipped for APPLICABLE_GUIDES_REQUIRED, got: {string.Join("; ", plan.Issues)}");
     }
 
     private static void VerifySeparateCurvesDoNotInventMerge()

@@ -63,10 +63,20 @@ public sealed class PanelCladdingCreateCommand : RhinoCommand
             RhinoApp.WriteLine($"PCcreate warning: {warning}");
         }
 
+        foreach (var issue in response.Data.Issues)
+        {
+            RhinoApp.WriteLine($"PCcreate skipped: {issue}");
+        }
+
         RhinoApp.WriteLine(
             $"PCcreate updated {response.Data.UpdatedPanelIds.Count} of {response.Data.SelectedPanelIds.Count} panel(s), " +
+            $"skipped {response.Data.SkippedPanelIds.Count} panel(s), " +
             $"created {response.Data.HorizontalOffsetCount} H offset(s), {response.Data.VerticalOffsetCount} V offset(s), " +
             $"and initialized {response.Data.CellCount} cell(s).");
+        if (response.Data.SkippedPanelIds.Count > 0)
+        {
+            RhinoApp.WriteLine("Skipped panels are unchanged and selected for inspection.");
+        }
         return RhinoResult.Success;
     }
 
