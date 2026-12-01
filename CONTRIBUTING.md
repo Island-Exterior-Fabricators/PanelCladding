@@ -21,8 +21,9 @@ It runs every check below, prints a `FAILED:` line for each failing step, and ex
 - It builds the production RHP in both configurations and checks its assembly-level plug-in GUID (`tests/Package/Verify-PluginAssemblyIdentity.ps1`).
 - It builds and runs every managed smoke in Debug and Release (`tests/Run-Regression.ps1`).
 
-The same command runs in CI ([`.github/workflows/check.yml`](.github/workflows/check.yml)), in Super Agent verification ([`.superagent2/check.json`](.superagent2/check.json)) and in the pre-push hook.
+The same command runs in the pre-push hook and in Super Agent verification ([`.superagent2/check.json`](.superagent2/check.json)).
 Run it before you open a pull request.
+The repository has no CI, so the pre-push hook is the run that guards `master` (see [No CI](#no-ci)).
 
 It needs Windows, Rhino 8 at `C:\Program Files\Rhino 8` (the projects reference its RhinoCommon) and network access the first time the pinned SDK is missing.
 The SDK download is kept under `%LOCALAPPDATA%\PanelCladding\toolchain`, or under `PANELCLADDING_TOOLCHAIN_ROOT` when that is set.
@@ -50,12 +51,14 @@ The [operations guide](docs/operations.md) says when each one is needed.
 2. If you work on client models, keep the private client list at `%APPDATA%\PanelCladding\content-denylist.txt` (see [Public repository and client data](#public-repository-and-client-data)).
 3. After adding or changing a NuGet package reference, build once without `RestoreLockedMode` (a normal `dotnet build` or Visual Studio build) so the lock files are updated, and commit the changed `packages.lock.json` files.
 
-## CI
+## No CI
 
-The workflow runs on pull requests, on pushes to `master` and on manual start, on a self-hosted Windows runner with the labels `self-hosted`, `windows` and `rhino`.
-It runs only for pull requests whose branch is in this repository, so code from a fork never runs on the self-hosted runner.
-A maintainer who wants CI on a fork's change pushes that branch to this repository first.
-Registering the runner and protecting `master` are done by the repository owner.
+The repository has no CI workflow, and the pre-push hook is the check that guards `master`.
+Push only from a clone where `tools/install-hooks.ps1` passes, never with `--no-verify`, and give the pre-push result in the pull request's Validation section.
+Commit everything before you push, because the hook checks the files on disk, not the pushed commit.
+Before a pull request is merged, bring its branch up to date with `master` and push it again, so the hook has checked the tree that the squash merge produces.
+A change from a fork is checked by a maintainer who fetches its branch and runs the check command before merging.
+The build needs Rhino 8, so GitHub could run the check only on a self-hosted runner, and registering one needs an administrator of the repository or the organization, a role contributors here do not have (see the [decision log](docs/decisions.md)).
 
 ## Documents
 
