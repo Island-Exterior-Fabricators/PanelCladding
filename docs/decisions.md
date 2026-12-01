@@ -675,7 +675,7 @@ Windows PowerShell is on every Windows machine, while Python would be one more t
 
 **Other options:** A `make` or `pnpm` entry point, which would add a tool chain the repository does not otherwise need; keeping the Python check and pinning Python on the runner; running the package installation tests in CI against throwaway registry roots, which writes to the runner account's HKCU.
 
-**Status:** current
+**Status:** superseded in part on 2026-12-01 by "No CI; the local pre-push check guards `master`": the one command, run by the pre-push hook and Super Agent, stands
 
 ### 2026-11-27 — CI on GitHub Actions with a self-hosted Windows runner that has Rhino 8
 
@@ -689,7 +689,7 @@ The standard asks for pushes to the default branch, which here is `master`, not 
 
 **Other options:** GitHub-hosted runners, which have no Rhino; Woodpecker; compiling against the RhinoCommon NuGet package instead of the installed Rhino, which would change what every project builds against and could differ from the Rhino the plug-in runs in.
 
-**Status:** current
+**Status:** superseded on 2026-12-01 by "No CI; the local pre-push check guards `master`"
 
 ### 2026-11-27 — Pinned .NET SDK and locked NuGet restore
 
@@ -763,5 +763,20 @@ Every command reads the stored `UD_PLANE` before it measures a panel, so a frame
 A per-model setting protects hand-filled values from a colleague whose plug-in would otherwise overwrite them, and storing the switched-off keys keeps older models and any auto key added later on by default.
 
 **Other options:** A per-user setting in the Rhino plug-in settings, which lets two people refresh the same model differently; storing the switched-on keys, which would turn a new auto key off in every model that has the string; letting `UD_PLANE` be switched off with a warning; command-line options instead of a dialog.
+
+**Status:** current
+
+### 2026-12-01 — No CI; the local pre-push check guards `master`
+
+**Chosen:** `.github/workflows/check.yml` is removed, and the pre-push hook, which runs the content guard on the commits being pushed and then `tools/check.ps1`, is the check that guards `master`.
+Contributors push from a clean working tree, because the hook checks the files on disk rather than the pushed commit.
+Before a pull request is merged, its branch is brought up to date with `master` and pushed again, so the hook has checked the tree that the squash merge produces.
+A change from a fork is checked by a maintainer who runs the check command on its branch before merging, and pull requests give the pre-push result under Validation.
+
+**Why:** The build needs Rhino 8, so the check can run on GitHub only on a self-hosted runner, and registering a runner needs an administrator of the repository or the organization.
+The team works with the maintain role and will not have administrator rights, so no runner can be registered, and the workflow's job only waited in the queue until GitHub cancelled it after 24 hours while every pull request showed a pending check.
+The pre-push hook already runs everything the workflow ran, and more; what CI added was a run on a clean checkout of the exact commit, a run for every push whoever made it, and a run on the merge result, which the three practices above stand in for.
+
+**Other options:** Keeping the workflow for a runner that may come later, which leaves a pending check on every pull request; asking an organization administrator for one runner shared by every repository; one runner per repository, which needs an administrator for each.
 
 **Status:** current

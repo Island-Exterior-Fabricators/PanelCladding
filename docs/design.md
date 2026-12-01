@@ -18,7 +18,6 @@ Every failure message starts with a stable upper-case code (`PANEL_CLADDING_...`
 | `Design/PanelCladdingEditor/` | Design references for the editor UI. |
 | `docs/` | This design document, [Operations](operations.md) and [Decisions](decisions.md). |
 | `tools/` | The check command `check.ps1`, the pinned .NET SDK installer and the hook installer. |
-| `.github/workflows/` | The CI workflow that runs the check command. |
 
 ## Product boundaries
 
@@ -325,7 +324,7 @@ These notes keep the reasons that used to sit in code comments and are not obvio
 This is the closed list of rules the repository enforces in code.
 Each one fails the check command `tools/check.ps1` when it is broken; anything not listed here is advice.
 
-1. One command checks the repository and exits non-zero on any failure: `tools/check.ps1`, run the same way by the pre-push hook, CI (`.github/workflows/check.yml`) and Super Agent (`.superagent2/check.json`).
+1. One command checks the repository and exits non-zero on any failure: `tools/check.ps1`, run the same way by the pre-push hook and Super Agent (`.superagent2/check.json`).
 2. The build uses the .NET SDK pinned in `global.json`, and a downloaded SDK must match the SHA-512 pinned in `tools/dotnet-sdk.json`.
 3. NuGet packages restore only from the committed `packages.lock.json` files.
 4. Every project builds in Debug and Release with nullable reference types on and warnings as errors.

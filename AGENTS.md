@@ -5,7 +5,8 @@ This page is advice; the rules that must hold are checks in the repository, list
 
 ## Check your work
 
-- Run `powershell -NoProfile -ExecutionPolicy Bypass -File tools/check.ps1` before you open a pull request; CI, Super Agent and the pre-push hook run the same command.
+- Run `powershell -NoProfile -ExecutionPolicy Bypass -File tools/check.ps1` before you open a pull request; the pre-push hook and Super Agent run the same command.
+- There is no CI, so the pre-push hook is the check that guards `master`: keep the hooks enabled (`tools/install-hooks.ps1`) and report the pre-push result in the pull request.
 - Follow the change and pull request flow in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Read before you change
