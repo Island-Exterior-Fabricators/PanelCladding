@@ -26,7 +26,7 @@ $shell = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
 $installArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $installer,
     '-BundleRoot', $BundleRoot, '-ProductRoot', $productRoot, '-RhinoPluginRoot', $pluginBase,
     '-LegacyRhinoPackageRoot', $legacyRoot, '-RhinoPluginRegistryRoot', $registryRoot)
-$commands = @('PCbake','PCclear','PCcreate','PCcrvTemplate','PCeditor','PCmatchCrv','PCmatchSrf',
+$commands = @('PCauto','PCbake','PCclear','PCcreate','PCcrvTemplate','PCeditor','PCmatchCrv','PCmatchSrf',
     'PCpid','PCreport','PCsyncCrv','PCsyncSrf','PCtemplatePNL','PCweb')
 
 Add-Type @'
@@ -71,7 +71,7 @@ function Read-Registration {
     Require ((Get-ItemProperty -LiteralPath "$pluginKey\PlugIn").FileName -eq $rhp) 'exact PlugIn FileName after child process exits'
     $commandKey = Get-Item -LiteralPath "$pluginKey\CommandList"
     try {
-        Require (@(Compare-Object $commands @($commandKey.GetValueNames())).Count -eq 0) 'exact thirteen command names'
+        Require (@(Compare-Object $commands @($commandKey.GetValueNames())).Count -eq 0) 'exact fourteen command names'
         foreach ($command in $commands) {
             if ($commandKey.GetValue($command) -cne "2;$command") { throw "Incorrect command value: $command" }
         }

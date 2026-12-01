@@ -52,6 +52,7 @@ function Assert-DirectPanelRhp([string] $Root) {
 
 function Get-PanelExpectedCommands {
     return @(
+        'PCauto',
         'PCbake',
         'PCclear',
         'PCcreate',

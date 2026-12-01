@@ -123,7 +123,8 @@ internal static class LivePanelAutoAttributes
                     ActiveObjects = true, ReferenceObjects = false,
                     ObjectTypeFilter = ObjectType.Surface | ObjectType.Brep | ObjectType.Extrusion
                 }).ToArray();
-                int updated = panels.Count(panel => Refresh(document, panel));
+                PanelCladdingAutoAttributeSettings settings = ReadSettings(document);
+                int updated = panels.Count(panel => Refresh(document, panel, settings));
                 if (updated > 0)
                 {
                     RhinoApp.WriteLine($"PanelCladdingEditor: unit dimension, area, weight and UD_PLANE refreshed on {updated} panel(s).");
@@ -132,9 +133,10 @@ internal static class LivePanelAutoAttributes
             foreach ((uint serial, HashSet<Guid> ids) in batches)
             {
                 if (scans.Contains(serial) || RhinoDoc.FromRuntimeSerialNumber(serial) is not RhinoDoc document) continue;
+                PanelCladdingAutoAttributeSettings settings = ReadSettings(document);
                 foreach (Guid id in ids)
                 {
-                    if (document.Objects.FindId(id) is RhinoObject panel) Refresh(document, panel);
+                    if (document.Objects.FindId(id) is RhinoObject panel) Refresh(document, panel, settings);
                 }
             }
         }
@@ -148,7 +150,24 @@ internal static class LivePanelAutoAttributes
         }
     }
 
-    private static bool Refresh(RhinoDoc document, RhinoObject panel)
+    internal static PanelCladdingAutoAttributeSettings ReadSettings(RhinoDoc document) =>
+        PanelCladdingAutoAttributeSettings.Parse(document.Strings.GetValue(PanelCladdingAutoAttributeSettings.DocumentKey));
+
+    internal static void WriteSettings(RhinoDoc document, PanelCladdingAutoAttributeSettings settings)
+    {
+        string text = settings.Serialize();
+        if (text.Length == 0)
+        {
+            document.Strings.Delete(PanelCladdingAutoAttributeSettings.DocumentKey);
+        }
+        else
+        {
+            document.Strings.SetString(PanelCladdingAutoAttributeSettings.DocumentKey, text);
+        }
+        PendingScans.Add(document.RuntimeSerialNumber);
+    }
+
+    private static bool Refresh(RhinoDoc document, RhinoObject panel, PanelCladdingAutoAttributeSettings settings)
     {
         if (panel.IsDeleted || panel.IsReference || panel.IsInstanceDefinitionGeometry) return false;
         int layerIndex = panel.Attributes.LayerIndex;
@@ -169,8 +188,8 @@ internal static class LivePanelAutoAttributes
         if (!measured.Success || mass is null || !double.IsFinite(mass.Area)) return false;
         double feet = RhinoMath.UnitScale(document.ModelUnitSystem, UnitSystem.Feet);
         var userText = LivePanelCladdingCidService.Read(panel.Attributes);
-        var desired = PanelCladdingAutoAttributeService.CreateValues(
-            measured.Data.Width, measured.Data.Height, mass.Area * feet * feet, userText, measured.Data.Plane);
+        var desired = settings.Filter(PanelCladdingAutoAttributeService.CreateValues(
+            measured.Data.Width, measured.Data.Height, mass.Area * feet * feet, userText, measured.Data.Plane));
         var changes = PanelCladdingAutoAttributeService.Changes(desired, userText, document.ModelAbsoluteTolerance);
         if (changes.Count == 0) return false;
 

@@ -11,7 +11,7 @@ The scripts named here are the source of truth: when this page and a script disa
 | Product / assembly | `PanelCladdingEditor` (`src/PanelCladdingEditor`, .NET 8 WPF, Windows x64, Rhino 8) |
 | Version | `<Version>` in the csproj and `version` in `Packaging/PanelCladdingEditor/package-manifest.json`; must be equal, `major.minor.patch` |
 | Plug-in GUID | `7C1A4D3B-5E29-4F68-9A72-1D8C6B0F4E35` |
-| Commands (13) | `PCbake PCclear PCcreate PCcrvTemplate PCeditor PCmatchCrv PCmatchSrf PCpid PCreport PCsyncCrv PCsyncSrf PCtemplatePNL PCweb` |
+| Commands (14) | `PCauto PCbake PCclear PCcreate PCcrvTemplate PCeditor PCmatchCrv PCmatchSrf PCpid PCreport PCsyncCrv PCsyncSrf PCtemplatePNL PCweb` |
 | Zip install | `%LOCALAPPDATA%\PanelCladdingEditor\plugin\<version>\`; ownership manifest `install-manifest.json` and `rollback\<installId>\` beside `plugin\` |
 | Registration key | `HKCU\Software\McNeel\Rhinoceros\8.0\Plug-Ins\7c1a4d3b-5e29-4f68-9a72-1d8c6b0f4e35` |
 | Yak install (Rhino-owned) | `%APPDATA%\McNeel\Rhinoceros\packages\8.0\PanelCladdingEditor\<version>` |
@@ -113,7 +113,7 @@ It removes the key only while still owned (`Name` `PanelCladdingEditor`, `PlugIn
 | --- | --- | --- |
 | Root: `Name`/`EnglishName` = `PanelCladdingEditor`, `Organization`, `Description`, empty contact strings, `RegPath` = `\\HKEY_CURRENT_USER\...\<guid>`, DWORD `LoadMode=1`, `Type=16`, `IsDotNETPlugIn=1`, `DirectoryInstall=0`, `AddToHelpMenu=0`; no root `FileName` | yes | rewritten by Rhino on every start |
 | `PlugIn\FileName` = full path of the active RHP | yes | never written by Rhino; installer-owned, does not self-heal |
-| `CommandList`: exactly the 13 commands, value `2;<name>` | yes | rewritten by Rhino on every start |
+| `CommandList`: exactly the 14 commands, value `2;<name>` | yes | rewritten by Rhino on every start |
 
 Validate rejects a shorthand root `FileName`, a missing `PlugIn` or `CommandList`, a missing or extra command, or a wrong value.
 Command names compare case-insensitively.

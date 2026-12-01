@@ -30,7 +30,7 @@ Every failure message starts with a stable upper-case code (`PANEL_CLADDING_...`
 - Identity: the assembly-level GUID (`AssemblyInfo.cs`), the `[Guid]` on `PanelCladdingEditorPlugin.cs`, the package manifest `pluginId` and the HKCU registration GUID must agree (`7C1A4D3B-5E29-4F68-9A72-1D8C6B0F4E35`).
   Rhino reads the assembly-level attribute.
   Product identity is separate from the repository name.
-- Command classes carry fixed `[Guid]`s that survive renames (`UI/*Command.cs`); the 13 command names and the `PC` + camel-case rule are owned by the `panel-cladding-pc-commands` smoke.
+- Command classes carry fixed `[Guid]`s that survive renames (`UI/*Command.cs`); the 14 command names and the `PC` + camel-case rule are owned by the `panel-cladding-pc-commands` smoke.
 - A normal build produces the `.rhp`; `PanelCladdingTestHost=true` produces a `.dll` for smokes.
 - There are two mutually exclusive install channels (zip/registry and Yak); a machine uses one, never both.
   See Operations.
@@ -112,6 +112,7 @@ Assignment payloads left in `CW_1.09_FRAME_TYPE` by 1.2.0–1.2.4 are not read (
 | `PanelCladdingEditor.FrameConfigCodes` | JSON registry of frame-config code ↔ text | `Live/LivePanelFrameConfigCodes.cs` |
 | `PanelCladdingEditor.PNLFormat` | Mirror of the project's PNL format | `Live/LivePanelNamingFormat.cs` |
 | `PanelCladdingEditor.NamingConventionPath` | Optional override of the naming sheet path | `Live/LivePanelNamingConventionSync.cs` |
+| `PanelCladdingEditor.AutoAttributesOff` | Auto keys switched off by PCauto, `; `-separated in key order; absent means all on | `Svc/PanelCladdingAutoAttributeSettings.cs`, `Live/LivePanelAutoAttributes.cs` |
 
 ## Grid and topology model
 
@@ -240,6 +241,8 @@ Registered once in `PanelCladdingEditorPlugin.OnLoad`; they are not commands.
   Object add, replace and attribute changes (layer or an input key: the auto keys or `CW_6.01_PSF`) only queue ids; a full scan runs after opening a document (not merge or reference) and after a layer rename or reparent.
   Writes happen on `RhinoApp.Idle` when no command runs, never during Undo, with quiet `ModifyAttributes`, and only for keys whose value differs (a `UD_PLANE` describing the same frame is kept).
   Scope: every non-reference panel in the panel branch, excluded layers included.
+  The values pass through `PanelCladdingAutoAttributeSettings.Filter`, read once per document and idle pass from `PanelCladdingEditor.AutoAttributesOff`, so switched-off keys are never written; `UD_PLANE` is always on.
+  PCauto writes that string and queues a full scan of the document, which runs when the command ends.
 - **Naming-convention sync**, above.
 - Per-document caches (PNL format, frame-config registry) are keyed by runtime serial number and dropped on `CloseDocument`; PCtemplatePNL clears them.
 
@@ -259,6 +262,7 @@ Registered once in `PanelCladdingEditorPlugin.OnLoad`; they are not commands.
 | PCpid | All panels in the project panel scope as context | PID, CID, elevation, level, placeholders, name, point order; selected panels only | `Svc/PanelCladdingPidPlanningService.cs`, `Live/LivePanelCladdingPidService.cs` |
 | PCreport | Whole model, read-only | Nothing; optional `.xlsx` export (`Summary`, `Issues`) | `Svc/PanelCladdingComplianceService.cs` (rules L01–L07, A01–A13, D01–D06) |
 | PCtemplatePNL | Naming sheet | Sheet layout and `PNLFormat` property; document mirror | `Infrastructure/File/OpenXmlPanelNamingTemplate.cs` |
+| PCauto | `PanelCladdingEditor.AutoAttributesOff` | That document string (deleted when every key is on); no panel is written by the command itself | `Svc/PanelCladdingAutoAttributeSettings.cs`, `UI/AutoAttributesDialog.xaml` |
 
 The compliance rules reuse the commands' own predicates and services, so the report and the commands agree; add a rule there when you add a document invariant.
 

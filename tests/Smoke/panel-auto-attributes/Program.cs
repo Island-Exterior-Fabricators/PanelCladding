@@ -1,4 +1,10 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using PanelCladdingEditor.Application.Services.PanelCladding;
+using PanelCladdingEditor.UI;
 
 namespace PanelAutoAttributesSmoke;
 
@@ -6,14 +12,133 @@ internal static class Program
 {
     private const double SquareInchesPerSquareFoot = 144d;
     private const double SquareMillimetresPerSquareFoot = 304.8d * 304.8d;
+    private const string Width = "CW_2.01_UNIT_WIDTH";
+    private const string Area = "CW_2.07_UNIT_AREA";
+    private const string Weight = "CW_6.02_UNIT_WEIGHT";
+    private const string Plane = "UD_PLANE";
 
+    [STAThread]
     private static void Main()
     {
         VerifyUserExample();
         VerifyPsf();
         VerifyChanges();
         VerifyInputKeys();
+        VerifySettings();
+        VerifySettingsFilter();
+        VerifyDialog();
         Console.WriteLine("PASS: panel auto attribute regression");
+    }
+
+    private static void VerifySettings()
+    {
+        Require(PanelCladdingAutoAttributeSettings.DocumentKey == "PanelCladdingEditor.AutoAttributesOff",
+            "The settings live in the document string PanelCladdingEditor.AutoAttributesOff.");
+        Require(PanelCladdingAutoAttributeSettings.ToggleableKeys.SequenceEqual(new[]
+                {
+                    "CW_2.00_UNIT_DIMENSION", Width, "CW_2.02_UNIT_HEIGHT", Area, Weight
+                }) &&
+                PanelCladdingAutoAttributeSettings.AlwaysOnKeys.SequenceEqual(new[] { Plane }),
+            "The five size, area and weight keys can be switched off; UD_PLANE cannot.");
+
+        foreach (string? text in new[] { null, "", " ", "UD_PLANE", "AUTO_panel; CW_1.01_PID" })
+        {
+            var settings = PanelCladdingAutoAttributeSettings.Parse(text);
+            Require(settings.AllEnabled && settings.Serialize() == string.Empty &&
+                    PanelCladdingAutoAttributeService.Keys.All(settings.IsEnabled),
+                $"'{text}' leaves every auto attribute on.");
+        }
+
+        var parsed = PanelCladdingAutoAttributeSettings.Parse(" cw_6.02_unit_weight ;UD_PLANE, CW_2.07_UNIT_AREA;Unknown ");
+        Require(parsed.DisabledKeys.SequenceEqual(new[] { Area, Weight }) &&
+                parsed.Serialize() == "CW_2.07_UNIT_AREA; CW_6.02_UNIT_WEIGHT" &&
+                !parsed.IsEnabled(Area) && !parsed.IsEnabled("cw_6.02_unit_weight") &&
+                parsed.IsEnabled(Width) && parsed.IsEnabled(Plane) && parsed.IsAlwaysOn("ud_plane"),
+            "Parsing ignores case, unknown keys and UD_PLANE, and serializes in key order: " + parsed.Serialize());
+        Require(PanelCladdingAutoAttributeSettings.Parse(parsed.Serialize()).Serialize() == parsed.Serialize(),
+            "Serialized settings parse back unchanged.");
+
+        var fromEnabled = PanelCladdingAutoAttributeSettings.FromEnabled(new[] { "CW_2.00_UNIT_DIMENSION", "cw_2.01_unit_width", "CW_2.02_UNIT_HEIGHT", Plane });
+        Require(fromEnabled.Serialize() == "CW_2.07_UNIT_AREA; CW_6.02_UNIT_WEIGHT" &&
+                fromEnabled.Describe() == "off: CW_2.07_UNIT_AREA, CW_6.02_UNIT_WEIGHT" &&
+                PanelCladdingAutoAttributeSettings.AllOn.Describe() == "all auto attributes are on",
+            "Keys left out of the enabled list are switched off.");
+        Console.WriteLine("[OK] PanelCladdingEditor.AutoAttributesOff lists switched-off keys; blank or unknown means all on; UD_PLANE stays on");
+    }
+
+    private static void VerifySettingsFilter()
+    {
+        var desired = PanelCladdingAutoAttributeService.CreateValues(
+            90, 305, 190.625, new Dictionary<string, string> { ["CW_6.01_PSF"] = "85" });
+        var withPlane = new Dictionary<string, string>(desired) { [Plane] = "{0,0,0};{1,0,0};{0,0,1}" };
+        var settings = PanelCladdingAutoAttributeSettings.Parse("CW_2.07_UNIT_AREA; CW_6.02_UNIT_WEIGHT");
+        var filtered = settings.Filter(withPlane);
+        Require(filtered.Count == 4 && !filtered.ContainsKey(Area) && !filtered.ContainsKey(Weight) &&
+                filtered.ContainsKey(Plane) && filtered[Width] == "90.00000",
+            "The filter drops switched-off keys and keeps UD_PLANE.");
+
+        var handFilled = new Dictionary<string, string>(withPlane)
+        {
+            [Width] = "89.00000", [Area] = "200 sqf", [Weight] = "by hand"
+        };
+        var changes = PanelCladdingAutoAttributeService.Changes(filtered, handFilled);
+        Require(changes.Keys.SequenceEqual(new[] { Width }),
+            "Switched-off keys keep their stored text while the others still refresh: " + string.Join(", ", changes.Keys));
+        Require(PanelCladdingAutoAttributeSettings.AllOn.Filter(withPlane).Count == withPlane.Count,
+            "With every key on the filter keeps all six values.");
+        Console.WriteLine("[OK] switched-off keys are never written; the other keys and UD_PLANE still refresh");
+    }
+
+    private static void VerifyDialog()
+    {
+        var dialog = new AutoAttributesDialog(PanelCladdingAutoAttributeSettings.Parse(Weight));
+        var root = (FrameworkElement)dialog.Content;
+        root.Measure(new Size(460, double.PositiveInfinity));
+        int height = (int)Math.Ceiling(root.DesiredSize.Height);
+        root.Arrange(new Rect(0, 0, 460, height));
+        root.UpdateLayout();
+
+        CheckBox[] boxes = Descendants<CheckBox>(root).ToArray();
+        Require(boxes.Length == 6, $"The dialog lists the six auto keys ({boxes.Length}).");
+        CheckBox plane = boxes.Single(box => !box.IsEnabled);
+        Require(plane.IsChecked == true && Descendants<TextBlock>(plane).Any(text => text.Text == Plane),
+            "UD_PLANE is shown ticked and cannot be changed.");
+        Require(dialog.KeyBoxes.Count == 5 && dialog.KeyBoxes[Weight].IsChecked == false &&
+                dialog.KeyBoxes.Where(item => item.Key != Weight).All(item => item.Value.IsChecked == true),
+            "The boxes show the stored settings.");
+        Require(dialog.Settings.Serialize() == Weight, "Without Save the dialog keeps the stored settings.");
+
+        dialog.KeyBoxes[Weight].IsChecked = true;
+        dialog.KeyBoxes[Area].IsChecked = false;
+        Require(dialog.Choice().Serialize() == Area, "Ticking weight and unticking area gives: " + dialog.Choice().Serialize());
+
+        string output = Path.Combine(RegressionPaths.Output("panel-auto-attributes"), "pcauto-dialog.png");
+        var bitmap = new RenderTargetBitmap(460, height, 96d, 96d, PixelFormats.Pbgra32);
+        bitmap.Render(root);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using (FileStream stream = File.Create(output))
+        {
+            encoder.Save(stream);
+        }
+        Require(new FileInfo(output).Length > 10_000, $"The off-screen dialog render is unexpectedly empty: {output}");
+        Console.WriteLine($"[OK] PCauto dialog lists five switches and a locked UD_PLANE ({460}x{height} render)");
+    }
+
+    private static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
+    {
+        for (int index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
+        {
+            DependencyObject child = VisualTreeHelper.GetChild(root, index);
+            if (child is T typed)
+            {
+                yield return typed;
+            }
+            foreach (T descendant in Descendants<T>(child))
+            {
+                yield return descendant;
+            }
+        }
     }
 
     private static void VerifyUserExample()

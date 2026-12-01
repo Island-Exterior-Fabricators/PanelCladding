@@ -23,7 +23,8 @@ internal static class Program
             ["PanelCladdingPidCommand"] = "PCpid",
             ["PanelCladdingReportCommand"] = "PCreport",
             ["PanelCladdingTemplatePnlCommand"] = "PCtemplatePNL",
-            ["PanelCladdingWebCommand"] = "PCweb"
+            ["PanelCladdingWebCommand"] = "PCweb",
+            ["PanelCladdingAutoCommand"] = "PCauto"
         };
 
     private static int Main()
@@ -36,7 +37,7 @@ internal static class Program
             VerifyPackageMetadata(repositoryRoot);
             VerifyNoFormerSpellings(repositoryRoot);
 
-            Console.WriteLine("[OK] All thirteen user-facing PanelCladdingEditor Rhino commands use the PC prefix.");
+            Console.WriteLine("[OK] All fourteen user-facing PanelCladdingEditor Rhino commands use the PC prefix.");
             Console.WriteLine("[OK] Command names follow the PC + camel case rule; source and installer use no former spelling.");
             Console.WriteLine("[OK] No legacy PanelCladding-prefixed command alias remains registered.");
             Console.WriteLine("[OK] Command GUIDs remain explicit and unique, and package metadata names PCeditor only.");
