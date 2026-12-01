@@ -133,7 +133,7 @@ Without one, build and stage only, and leave the installed RHP where it is.
 2. **Install.**
    Close Rhino; run `Install.cmd` from Explorer, or `powershell -NoProfile -ExecutionPolicy Bypass -File <staged>\Installer\Install-Package.ps1` in a host terminal (`Install.cmd` ends with `pause`).
    Never from the agent's sandboxed shell.
-3. **Check the registry** from a separate host process after the installer exits: `-Mode Validate` passes; `PlugIn\FileName` points to `plugin\<version>`, exists and hashes to the verified RHP; `CommandList` holds exactly the 13 commands; all three key timestamps (root, `PlugIn`, `CommandList`) are at or after the install.
+3. **Check the registry** from a separate host process after the installer exits: `-Mode Validate` passes; `PlugIn\FileName` points to `plugin\<version>`, exists and hashes to the verified RHP; `CommandList` holds exactly the 14 commands; all three key timestamps (root, `PlugIn`, `CommandList`) are at or after the install.
 4. **Check after a Rhino start** (from a host shell): the exact RHP is loaded; root and `CommandList` timestamps advanced; `PlugIn` unchanged.
 
 ```powershell
@@ -159,7 +159,7 @@ foreach ($name in 'root', 'PlugIn', 'CommandList') {
 }
 $rhp = (Get-ItemProperty "HKCU:\$sub\PlugIn").FileName
 $rhp; Test-Path -LiteralPath $rhp; (Get-FileHash -LiteralPath $rhp).Hash
-reg query "HKCU\$sub\CommandList"        # exactly 13 values, each 2;<name>
+reg query "HKCU\$sub\CommandList"        # exactly 14 values, each 2;<name>
 & <staged>\Installer\Install-PanelCladdingEditor.ps1 -Mode Validate
 # After Rhino starts (then repeat the timestamp loop):
 Get-Process Rhino | ForEach-Object { $_.Modules } | Where-Object ModuleName -like 'PanelCladdingEditor*' | Select-Object FileName
