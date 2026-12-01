@@ -460,7 +460,7 @@ A world-aligned bounding box gives rotated facades too large a width.
 Writing only differences ends event loops, and Undo restores values that belong to the old geometry.
 The old code read `Plane` from the wrong place, so stored planes were never used.
 
-**Status:** current
+**Status:** superseded in part on 2026-11-30 by "Auto attributes can be switched off per key, except `UD_PLANE`"; the values, the idle writing outside Undo and the differences-only rule stand
 
 ### 2026-10-27 — `UD_` keys for plug-in payloads, migrated lazily
 
@@ -749,3 +749,19 @@ The plug-in's behaviour is unchanged: production code still uses the system cloc
 **Other options:** Rewriting the live suite runner around Rhino events without being able to run it; leaving the live suites inside the rule and failing the check; keeping wall-clock checks in the smokes with generous limits.
 
 **Status:** current; converting the live suites to event waits is open work
+
+### 2026-11-30 — Auto attributes can be switched off per key, except `UD_PLANE`
+
+**Chosen:** The command `PCauto` opens a dialog with one switch for each of `CW_2.00_UNIT_DIMENSION`, `CW_2.01_UNIT_WIDTH`, `CW_2.02_UNIT_HEIGHT`, `CW_2.07_UNIT_AREA` and `CW_6.02_UNIT_WEIGHT`.
+The background refresh skips a switched-off key and leaves its stored text alone; it never deletes it.
+`UD_PLANE` is listed but cannot be switched off.
+The choice is stored per model in the document string `PanelCladdingEditor.AutoAttributesOff` as the list of switched-off keys, and a model without it has every key on.
+The switches govern only the background refresh, not the commands that measure and write sizes themselves.
+
+**Why:** The owner asked for a simple way, opened by one command, to stop the plug-in from overwriting values that a project fills by hand.
+Every command reads the stored `UD_PLANE` before it measures a panel, so a frame left behind after a panel moves would place offsets and managed geometry wrongly without any error.
+A per-model setting protects hand-filled values from a colleague whose plug-in would otherwise overwrite them, and storing the switched-off keys keeps older models and any auto key added later on by default.
+
+**Other options:** A per-user setting in the Rhino plug-in settings, which lets two people refresh the same model differently; storing the switched-on keys, which would turn a new auto key off in every model that has the string; letting `UD_PLANE` be switched off with a warning; command-line options instead of a dialog.
+
+**Status:** current

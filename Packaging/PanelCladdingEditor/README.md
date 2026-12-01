@@ -3,7 +3,7 @@
 This plug-in is independent of MCP_Rhino.
 Its product identity is `PanelCladdingEditor`; build it with `Build-PanelCladdingEditorPackage.ps1`, then install or validate it with `Install-PanelCladdingEditor.ps1`.
 
-The Rhino command surface uses the `PC` prefix: `_PCeditor`, `_PCcreate`, `_PCclear`, `_PCcrvTemplate`, `_PCmatchSrf`, `_PCmatchCrv`, `_PCbake`, `_PCsyncSrf`, `_PCsyncCrv`, `_PCpid`, `_PCreport`, `_PCtemplatePNL` and `_PCweb`.
+The Rhino command surface uses the `PC` prefix: `_PCeditor`, `_PCcreate`, `_PCclear`, `_PCcrvTemplate`, `_PCmatchSrf`, `_PCmatchCrv`, `_PCbake`, `_PCsyncSrf`, `_PCsyncCrv`, `_PCpid`, `_PCreport`, `_PCtemplatePNL`, `_PCweb` and `_PCauto`.
 Since 1.3.0 every name is `PC`, the first word in lowercase and later words capitalized (`PNL` stays an acronym).
 Rhino matches command names case-insensitively, so the former spellings (`PCEditor`, `PCSyncCrv`, ...), aliases and toolbar macros still run.
 
@@ -68,7 +68,7 @@ PCpid reserves Definition A, moving existing definitions down (adding `E`, `F`, 
 The former JSON frame configuration and `flat`/`corner_parent`/`corner_child` values must be migrated.
 
 Since 1.2.3 the plug-in keeps these values current on every panel of `<PROJECT>-IEF-Wireframe::Surfaces - PNL` and its sublayers (it replaces the AutoATT script; the `AUTO_panel=1` mark is no longer needed and is left as it is).
-It is always on:
+Every value is on by default, and `PCauto` switches single values off (below):
 
 | Attribute | Value (90 × 305 in panel, `CW_6.01_PSF` = 85) |
 | --- | --- |
@@ -86,6 +86,15 @@ A stored value that describes the same frame (origin within the document toleran
 Width and height are the same measurement `PCeditor` and `PCsyncSrf` use.
 Values refresh after a panel is added, copied, edited or moved onto the branch, after `CW_6.01` changes, and for all panels when a model opens (which marks the model modified if any value changed).
 The refresh runs when no command is active and is not a separate Undo step; Undo restores the previous values.
+
+`PCauto` opens a dialog with one switch per value, for the active model.
+A value switched off is no longer refreshed and keeps whatever text it has, so it can be filled by hand.
+`UD_PLANE` is shown but always on, because every command reads the stored frame and a stale frame would place managed geometry wrongly.
+The choice is saved in the model, in the document string `PanelCladdingEditor.AutoAttributesOff` (the switched-off keys, separated by `; `), so everyone who opens the model works with the same switches; a model without that string has every value on.
+After Save the plug-in refreshes the values that are on, on every panel, when the command ends.
+The switches apply only to this background refresh: `PCcreate`, `PCpid`, `PCsyncSrf`, `PCsyncCrv` and the `PCeditor` save still write the width, height and dimension they measure.
+`PCreport` checks the grid offsets against the stored width and height, so a hand-filled size that differs from the panel can show up there as unreadable data.
+Plug-in versions before `PCauto` ignore the string and refresh every value.
 
 Every save of the project's main model, `<PROJECT> - Wireframe.3dm` (the whole file name, any case), updates the code tables in the PNL sheet.
 Since 1.2.1 other models of the project, such as `XYZ - Wireframe_STN.3dm` or a copy like `ABC - Wireframe - v2.3dm`, never write the sheet: they read its format and reserved Frame-Config codes, and print once per session that only the main model updates it.
@@ -340,7 +349,7 @@ When Rhino is open, the production installer stages the bundle under LocalAppDat
 Close Rhino and run the installer inside the reported staged bundle to activate it.
 
 The installed RHP and its private dependencies live at `%LOCALAPPDATA%\PanelCladdingEditor\plugin\<version>`.
-The installer writes the complete Rhino 8 current-user registration directly: root product/startup metadata, `PlugIn\FileName`, and the exact thirteen-command `CommandList`.
+The installer writes the complete Rhino 8 current-user registration directly: root product/startup metadata, `PlugIn\FileName`, and the exact fourteen-command `CommandList`.
 It does not rely on Rhino consuming a shorthand root `FileName` during first startup.
 Installer validation rejects shorthand-only, partial, stale-command, or mixed registrations.
 It removes the legacy `PanelCladdingEditor` root from Rhino Package Manager discovery.

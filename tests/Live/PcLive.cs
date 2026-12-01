@@ -5,7 +5,7 @@ public static class PcLive
     private static readonly string[] ExpectedCommands =
     {
         "PCeditor", "PCcreate", "PCclear", "PCcrvTemplate", "PCmatchSrf", "PCmatchCrv",
-        "PCbake", "PCsyncSrf", "PCsyncCrv", "PCpid", "PCreport", "PCtemplatePNL", "PCweb"
+        "PCbake", "PCsyncSrf", "PCsyncCrv", "PCpid", "PCreport", "PCtemplatePNL", "PCweb", "PCauto"
     };
     private static readonly string[] RemovedCommands = { "PCupdate", "PCspawnSrf", "PCspawnCrv" };
 

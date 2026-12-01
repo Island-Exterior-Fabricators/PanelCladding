@@ -44,6 +44,7 @@ $pluginFileKey = Join-Path $pluginKey 'PlugIn'
 $commandListKey = Join-Path $pluginKey 'CommandList'
 $activeRhp = [IO.Path]::GetFullPath((Join-Path (Join-Path $pluginRoot ([string]$definition.version)) 'PanelCladdingEditor.rhp'))
 $expectedCommands = @(
+    'PCauto',
     'PCbake',
     'PCclear',
     'PCcreate',
