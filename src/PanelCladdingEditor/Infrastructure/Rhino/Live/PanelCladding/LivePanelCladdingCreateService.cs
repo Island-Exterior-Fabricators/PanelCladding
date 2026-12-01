@@ -64,13 +64,14 @@ public sealed class LivePanelCladdingCreateService : ILivePanelCladdingCreateSer
         }
 
         var snapshots = new List<PanelCladdingCreatePanelSnapshot>(panelIds.Length);
+        var issuesByPanel = new Dictionary<Guid, string>();
         foreach (Guid panelId in panelIds)
         {
             RhinoObject? panelObject = document.Objects.FindId(panelId);
             if (panelObject?.Geometry is not Brep brep)
             {
-                return OperationResponse<PanelCladdingCreateResult>.Fail(
-                    $"PANEL_CLADDING_CREATE_BREP_NOT_FOUND: {panelId:D}");
+                issuesByPanel[panelId] = $"PANEL_CLADDING_CREATE_BREP_NOT_FOUND: {panelId:D}";
+                continue;
             }
             OperationResponse<PanelCladdingCreatePanelSnapshot> snapshot =
                 LivePanelCladdingGeometryPartitionService.BuildCreateSnapshot(
@@ -81,20 +82,30 @@ public sealed class LivePanelCladdingCreateService : ILivePanelCladdingCreateSer
                     document.ModelAbsoluteTolerance);
             if (!snapshot.Success || snapshot.Data is null)
             {
-                return OperationResponse<PanelCladdingCreateResult>.Fail(
-                    $"PANEL_CLADDING_CREATE_PANEL_INVALID: {panelId:D}: {snapshot.Message}");
+                issuesByPanel[panelId] = $"PANEL_CLADDING_CREATE_PANEL_INVALID: {panelId:D}: {snapshot.Message}";
+                continue;
             }
             snapshots.Add(snapshot.Data);
         }
 
-        OperationResponse<PanelCladdingCreatePlan> planned = _planning.CreatePlan(snapshots);
-        if (!planned.Success || planned.Data is null)
+        PanelCladdingCreatePlan plan = new();
+        if (snapshots.Count > 0)
         {
-            return OperationResponse<PanelCladdingCreateResult>.Fail(planned.Message);
+            OperationResponse<PanelCladdingCreatePlan> planned = _planning.CreatePlan(snapshots);
+            if (!planned.Success || planned.Data is null)
+            {
+                return OperationResponse<PanelCladdingCreateResult>.Fail(planned.Message);
+            }
+            plan = planned.Data;
+            foreach ((Guid panelId, string issue) in plan.SkippedPanelIds.Zip(plan.Issues))
+            {
+                issuesByPanel[panelId] = issue;
+            }
         }
+        Guid[] skippedPanelIds = panelIds.Where(issuesByPanel.ContainsKey).ToArray();
 
         var prepared = new List<PreparedPanelMutation>();
-        foreach (PanelCladdingCreatePanelPlan panelPlan in planned.Data.Panels)
+        foreach (PanelCladdingCreatePanelPlan panelPlan in plan.Panels)
         {
             RhinoObject? panelObject = document.Objects.FindId(panelPlan.ObjectId);
             if (panelObject?.Geometry is not Brep)
@@ -156,16 +167,30 @@ public sealed class LivePanelCladdingCreateService : ILivePanelCladdingCreateSer
             }
             document.Views.Redraw();
         }
+        SelectSkippedPanels(document, skippedPanelIds);
 
         return OperationResponse<PanelCladdingCreateResult>.Ok(new PanelCladdingCreateResult
         {
-            SelectedPanelIds = planned.Data.Panels.Select(panel => panel.ObjectId).ToArray(),
+            SelectedPanelIds = panelIds,
             UpdatedPanelIds = modified.Select(mutation => mutation.Object.Id).ToArray(),
-            HorizontalOffsetCount = planned.Data.Panels.Sum(panel => panel.HorizontalOffsets.Count),
-            VerticalOffsetCount = planned.Data.Panels.Sum(panel => panel.VerticalOffsets.Count),
-            CellCount = planned.Data.Panels.Sum(panel => panel.CellCount),
-            Warnings = planned.Data.Panels.SelectMany(panel => panel.Warnings).ToArray()
+            SkippedPanelIds = skippedPanelIds,
+            Issues = skippedPanelIds.Select(panelId => issuesByPanel[panelId]).ToArray(),
+            HorizontalOffsetCount = plan.Panels.Sum(panel => panel.HorizontalOffsets.Count),
+            VerticalOffsetCount = plan.Panels.Sum(panel => panel.VerticalOffsets.Count),
+            CellCount = plan.Panels.Sum(panel => panel.CellCount),
+            Warnings = plan.Panels.SelectMany(panel => panel.Warnings).ToArray()
         });
+    }
+
+    private static void SelectSkippedPanels(RhinoDoc document, IReadOnlyList<Guid> skippedPanelIds)
+    {
+        if (skippedPanelIds.Count == 0)
+        {
+            return;
+        }
+        document.Objects.UnselectAll();
+        document.Objects.Select(skippedPanelIds);
+        document.Views.Redraw();
     }
 
     private static OperationResponse<RhinoDoc> ResolveDocument(string filePath)

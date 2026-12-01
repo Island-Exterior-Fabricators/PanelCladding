@@ -12,6 +12,8 @@ internal static class Program
 {
     private static readonly Guid PanelOneId = Guid.Parse("11111111-1111-1111-1111-111111111111");
     private static readonly Guid PanelTwoId = Guid.Parse("22222222-2222-2222-2222-222222222222");
+    private static readonly Guid PanelThreeId = Guid.Parse("33333333-3333-3333-3333-333333333333");
+    private static readonly Guid PanelFourId = Guid.Parse("44444444-4444-4444-4444-444444444444");
 
     private static void Main()
     {
@@ -24,6 +26,7 @@ internal static class Program
         Console.WriteLine("[OK] H/V guides create canonical bottom-up and left-right panel cells.");
         Console.WriteLine("[OK] PCcreate writes per-panel dimensions, refreshes stale keys, and uses invariant five-decimal values.");
         Console.WriteLine("[OK] Remote, exterior, diagonal, and duplicate guides are handled deterministically.");
+        Console.WriteLine("[OK] Panels without applicable guides are skipped with their reason while the rest of the batch is planned.");
         Console.WriteLine("[OK] Existing grid/type/signature metadata resets while unrelated panel metadata is preserved.");
         Console.WriteLine("[OK] PCcreate exposes the required panel-first, curve-second Rhino command flow.");
     }
@@ -196,15 +199,47 @@ internal static class Program
 
         RequireFailure(planner.CreatePlan(Array.Empty<PanelCladdingCreatePanelSnapshot>()),
             "PANEL_SELECTION_REQUIRED");
-        RequireFailure(planner.CreatePlan(new[] { Snapshot(PanelOneId, Array.Empty<PanelCladdingCreateGuideSnapshot>()) }),
-            "GUIDE_SELECTION_REQUIRED");
-        RequireFailure(planner.CreatePlan(new[]
+        RequireSkipped(planner.CreatePlan(new[] { Snapshot(PanelOneId, Array.Empty<PanelCladdingCreateGuideSnapshot>()) }),
+            PanelOneId, "GUIDE_SELECTION_REQUIRED");
+        RequireSkipped(planner.CreatePlan(new[]
         {
             Snapshot(PanelOneId, new[]
             {
                 Guide("30000000-0000-0000-0000-000000000001", (-5d, 20d, 100d), (105d, 20d, 100d))
             })
-        }), "APPLICABLE_GUIDES_REQUIRED");
+        }), PanelOneId, "APPLICABLE_GUIDES_REQUIRED");
+
+        PanelCladdingCreatePanelSnapshot unguided = Snapshot(
+            PanelThreeId,
+            new[] { Guide("30000000-0000-0000-0000-000000000002", (-5d, 20d, 100d), (105d, 20d, 100d)) });
+        PanelCladdingCreatePanelSnapshot collapsed = Snapshot(
+            PanelFourId,
+            new[] { Guide("30000000-0000-0000-0000-000000000003", (-5d, 20d, 0d), (105d, 20d, 0d)) },
+            xMaximum: 0d);
+        PanelCladdingCreatePlan mixed = RequireData(
+            planner.CreatePlan(new[] { first, unguided, second, collapsed }),
+            "Create a batch with skipped panels");
+        Require(mixed.Panels.Select(panel => panel.ObjectId).SequenceEqual(new[] { PanelOneId, PanelTwoId }),
+            "Panels with applicable guides must still be planned when other panels in the batch are skipped.");
+        Require(mixed.Panels[0].HorizontalOffsets.SequenceEqual(new[] { 30d }) &&
+                mixed.Panels[1].VerticalOffsets.SequenceEqual(new[] { 70d }),
+            "A skipped panel must not change the plan of the other panels.");
+        Require(mixed.SkippedPanelIds.SequenceEqual(new[] { PanelThreeId, PanelFourId }) &&
+                mixed.Issues.Count == 2 &&
+                mixed.Issues[0].Contains($"APPLICABLE_GUIDES_REQUIRED: {PanelThreeId:D}", StringComparison.Ordinal) &&
+                mixed.Issues[1].Contains($"PANEL_EXTENT_INVALID: {PanelFourId:D}", StringComparison.Ordinal),
+            $"Skipped panels must be reported in selection order with their reason, got: {string.Join("; ", mixed.Issues)}");
+    }
+
+    private static void RequireSkipped(
+        OperationResponse<PanelCladdingCreatePlan> response,
+        Guid panelId,
+        string token)
+    {
+        PanelCladdingCreatePlan plan = RequireData(response, $"Create plan expecting a skip for {token}");
+        Require(plan.Panels.Count == 0 && plan.SkippedPanelIds.SequenceEqual(new[] { panelId }) &&
+                plan.Issues.Count == 1 && plan.Issues[0].Contains(token, StringComparison.Ordinal),
+            $"Expected panel {panelId:D} to be skipped with {token}, got: {string.Join("; ", plan.Issues)}");
     }
 
     private static void VerifyCommandContract()

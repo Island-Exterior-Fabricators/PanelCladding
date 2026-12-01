@@ -222,6 +222,7 @@ Attribute changes share one Rhino Undo entry; unrelated metadata and geometry ar
 Escape at any of the four prompts exits before attributes are written.
 
 `PCcreate` initializes the selected panels' grid from selected guide curves.
+A panel that no selected guide applies to (or that has another problem of its own) is skipped and left unchanged, its reason is printed and it stays selected; the other panels still get their grid.
 Since version 1.0.80 it also writes `CW_2.00_UNIT_DIMENSION`, `CW_2.01_UNIT_WIDTH`, and `CW_2.02_UNIT_HEIGHT` from each panel's local extents, using invariant five-decimal values (`widthxheight` for the combined dimension).
 Existing dimension values are refreshed.
 Rerunning PCcreate resets the generated grid; since 1.2.4 it no longer writes or deletes cell assignments (see *Cladding configuration* below).
