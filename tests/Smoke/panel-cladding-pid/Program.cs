@@ -69,8 +69,11 @@ Check(easternNorth.Panels.Single(p => p.ObjectId == Label("5")).Elevation == "N1
     easternNorth.Panels.Single(p => p.ObjectId == Label("1")).Elevation.StartsWith('W'), "North reference changes project directions");
 Console.WriteLine("[OK] flat/parent/child CID regeneration, legacy/custom IDs, and floor/north reference changes");
 
-foreach (string code in new[] { "", "AB", "ABCD", "A1B", "A B", "北AB" })
+foreach (string code in new[] { "", "AB", "ABCD", "A-B", "A B", "北AB", "AB３" })
     Reject(Plan(panels, request with { ProjectCode = code }), "project code");
+foreach (string code in new[] { "AB3", "a1b", "123" })
+    Check(Required(Plan(panels, request with { ProjectCode = code })).Panels.All(p => p.Pid.Contains(code.ToUpperInvariant())),
+        $"Project code {code} with digits is accepted and upper-cased in the PID");
 Reject(Plan(panels, request with { NorthPanelObjectId = Guid.NewGuid() }), "references");
 Reject(Plan(panels, request with { FirstFloorPanelObjectId = Guid.NewGuid() }), "references");
 Reject(Plan(panels[..^1]), "could not all be read");

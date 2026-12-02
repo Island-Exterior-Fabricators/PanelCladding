@@ -73,6 +73,20 @@ public sealed class LivePanelCladdingSurfaceSyncRepository : ILivePanelCladdingS
                 });
                 continue;
             }
+            if (LivePanelCladdingCheckDots.NotEditable(rhinoObject, "PANEL_CLADDING_SURFACE_SYNC_PANEL_NOT_EDITABLE")
+                is { } notEditable)
+            {
+                issues.Add(new PanelCladdingSurfaceSyncIssue
+                {
+                    PanelObjectId = objectId,
+                    PanelId = GetCanonicalUserText(
+                        rhinoObject.Attributes,
+                        PanelCladdingSpawnPlanningService.PanelIdUserTextKey).Trim(),
+                    Stage = notEditable.Stage,
+                    Message = notEditable.Detail
+                });
+                continue;
+            }
 
             OperationResponse<PanelCladdingLayout> layout = _layouts.ReadLayout(filePath, objectId);
             if (!layout.Success || layout.Data is null)
@@ -780,6 +794,7 @@ public sealed class LivePanelCladdingSurfaceSyncRepository : ILivePanelCladdingS
             .Select(group => group.First())
             .ToArray();
         var prepared = new List<PreparedObject>(surfaceWrites.Length + curveWrites.Length + panelWrites.Length);
+        var commitIssues = new List<PanelCladdingSurfaceSyncIssue>();
 
         foreach (PanelCladdingSurfaceSyncSurfacePlan surfaceWrite in surfaceWrites)
         {
@@ -824,7 +839,7 @@ public sealed class LivePanelCladdingSurfaceSyncRepository : ILivePanelCladdingS
                 PanelCladdingSurfaceCoverageService.UserTextKey,
                 surfaceWrite.DesiredCoverageValue);
             proposed.Name = PanelCladdingCidService.ShortName(surfaceWrite.DesiredCid);
-            prepared.Add(new PreparedObject(rhinoObject, original, proposed, null));
+            prepared.Add(new PreparedObject(rhinoObject, original, proposed, null, surfaceWrite.PanelObjectId));
         }
 
         foreach (PanelCladdingSurfaceSyncCurvePlan curveWrite in curveWrites)
@@ -881,7 +896,7 @@ public sealed class LivePanelCladdingSurfaceSyncRepository : ILivePanelCladdingS
                 curveWrite.DesiredObjectColor.Green,
                 curveWrite.DesiredObjectColor.Blue);
             proposed.ColorSource = ObjectColorSource.ColorFromObject;
-            prepared.Add(new PreparedObject(rhinoObject, original, proposed, null));
+            prepared.Add(new PreparedObject(rhinoObject, original, proposed, null, curveWrite.PanelObjectId));
         }
 
         foreach (PanelCladdingSurfaceSyncPanelWrite panelWrite in panelWrites)
@@ -913,8 +928,13 @@ public sealed class LivePanelCladdingSurfaceSyncRepository : ILivePanelCladdingS
                     panelWrite.VerticalOffsets.Count);
             if (!topology.Success || topology.Data is null)
             {
-                return OperationResponse<PanelCladdingSurfaceSyncResult>.Fail(
-                    $"PANEL_CLADDING_SURFACE_SYNC_TOPOLOGY_INVALID: {panelWrite.ObjectId:D}: {topology.Message}");
+                commitIssues.Add(new PanelCladdingSurfaceSyncIssue
+                {
+                    PanelObjectId = panelWrite.ObjectId,
+                    PanelId = GetCanonicalUserText(original, PanelCladdingSpawnPlanningService.PanelIdUserTextKey).Trim(),
+                    Message = $"PANEL_CLADDING_SURFACE_SYNC_TOPOLOGY_INVALID: {panelWrite.ObjectId:D}: {topology.Message}"
+                });
+                continue;
             }
             OperationResponse<string> frameType = new PanelFrameAssignmentService().Encode(
                 currentLayout.Data.FrameAssignments,
@@ -923,7 +943,14 @@ public sealed class LivePanelCladdingSurfaceSyncRepository : ILivePanelCladdingS
                 panelWrite.Topology);
             if (!frameType.Success || frameType.Data is null)
             {
-                return OperationResponse<PanelCladdingSurfaceSyncResult>.Fail(frameType.Message);
+                commitIssues.Add(new PanelCladdingSurfaceSyncIssue
+                {
+                    PanelObjectId = panelWrite.ObjectId,
+                    PanelId = GetCanonicalUserText(original, PanelCladdingSpawnPlanningService.PanelIdUserTextKey).Trim(),
+                    Stage = "Frame assignments",
+                    Message = frameType.Message
+                });
+                continue;
             }
             string?[] existingKeys = proposed.GetUserStrings()?.AllKeys ?? Array.Empty<string?>();
             foreach (string? key in existingKeys)
@@ -978,8 +1005,22 @@ public sealed class LivePanelCladdingSurfaceSyncRepository : ILivePanelCladdingS
             proposed.SetUserString(PanelCladdingKeyService.UnitHeightKey, panelWrite.UnitHeight);
             proposed.SetUserString(PanelCladdingKeyService.UnitDimensionKey, panelWrite.UnitDimension);
             LivePanelCladdingCidService.Normalize(document, proposed);
-            prepared.Add(new PreparedObject(rhinoObject, original, proposed, panelWrite));
+            prepared.Add(new PreparedObject(rhinoObject, original, proposed, panelWrite, panelWrite.ObjectId));
         }
+
+        var commitSkipped = commitIssues.Select(issue => issue.PanelObjectId).ToHashSet();
+        prepared.RemoveAll(item => commitSkipped.Contains(item.OwnerPanelId));
+        surfaceWrites = surfaceWrites.Where(item => !commitSkipped.Contains(item.PanelObjectId)).ToArray();
+        curveWrites = curveWrites.Where(item => !commitSkipped.Contains(item.PanelObjectId)).ToArray();
+        panelWrites = panelWrites.Where(item => !commitSkipped.Contains(item.ObjectId)).ToArray();
+        var outcome = new CommitOutcome(
+            (request.Issues ?? Array.Empty<PanelCladdingSurfaceSyncIssue>()).Concat(commitIssues).ToArray(),
+            (request.SkippedPanelIds ?? Array.Empty<Guid>()).Concat(commitSkipped).Distinct().ToArray(),
+            surfaceWrites,
+            curveWrites,
+            panelWrites);
+        string command = request.Scope == PanelCladdingObjectScope.Surfaces ? "PCsyncSrf" : "PCsyncCrv";
+        IReadOnlyList<PanelCladdingCheckIssue> checkIssues = ToCheckIssues(outcome.Issues);
 
         if (prepared.Count == 0)
         {
@@ -988,11 +1029,16 @@ public sealed class LivePanelCladdingSurfaceSyncRepository : ILivePanelCladdingS
             {
                 return OperationResponse<PanelCladdingSurfaceSyncResult>.Fail(externalOnly.Message);
             }
-            SelectSkippedPanels(document, request.SkippedPanelIds);
+            OperationResponse dotsOnly = LivePanelCladdingCheckDots.MarkWithUndo(
+                document, command, request.SelectedPanelIds, checkIssues);
+            if (!dotsOnly.Success)
+            {
+                return OperationResponse<PanelCladdingSurfaceSyncResult>.Fail(dotsOnly.Message);
+            }
+            LivePanelCladdingCheckDots.SelectOnly(document, outcome.SkippedPanelIds);
             return OperationResponse<PanelCladdingSurfaceSyncResult>.Ok(BuildResult(
                 request,
-                surfaceWrites,
-                panelWrites,
+                outcome,
                 types,
                 matchedSurfaceCount,
                 matchedCurveCount));
@@ -1058,12 +1104,22 @@ public sealed class LivePanelCladdingSurfaceSyncRepository : ILivePanelCladdingS
                     $"{external.Message}{rollback}");
             }
 
-            SelectSkippedPanels(document, request.SkippedPanelIds);
+            bool dotsChanged = false;
+            OperationResponse marked = LivePanelCladdingCheckDots.Mark(
+                document, command, request.SelectedPanelIds, checkIssues, ref dotsChanged);
+            if (!marked.Success)
+            {
+                bool rollbackSucceeded = RestoreOriginalAttributes(document, modified);
+                RestoreDocumentString(document, oldWorkbookPath);
+                string rollback = rollbackSucceeded ? string.Empty : ": ROLLBACK_FAILED";
+                return OperationResponse<PanelCladdingSurfaceSyncResult>.Fail($"{marked.Message}{rollback}");
+            }
+
             document.Views.Redraw();
+            LivePanelCladdingCheckDots.SelectOnly(document, outcome.SkippedPanelIds);
             return OperationResponse<PanelCladdingSurfaceSyncResult>.Ok(BuildResult(
                 request,
-                surfaceWrites,
-                panelWrites,
+                outcome,
                 types,
                 matchedSurfaceCount,
                 matchedCurveCount));
@@ -1085,10 +1141,18 @@ public sealed class LivePanelCladdingSurfaceSyncRepository : ILivePanelCladdingS
         }
     }
 
+    internal static IReadOnlyList<PanelCladdingCheckIssue> ToCheckIssues(
+        IEnumerable<PanelCladdingSurfaceSyncIssue> issues) =>
+        PanelCladdingCheckDotService.Merge(issues.Select(issue => new PanelCladdingCheckIssue(
+            issue.PanelObjectId,
+            string.IsNullOrWhiteSpace(issue.Stage)
+                ? PanelCladdingCheckDotService.StageFromMessage(issue.Message)
+                : issue.Stage,
+            issue.Message)));
+
     private static PanelCladdingSurfaceSyncResult BuildResult(
         PanelCladdingSurfaceSyncCommitRequest request,
-        IReadOnlyList<PanelCladdingSurfaceSyncSurfacePlan> surfaceWrites,
-        IReadOnlyList<PanelCladdingSurfaceSyncPanelWrite> panelWrites,
+        CommitOutcome outcome,
         IReadOnlyList<PanelCladdingSurfaceSyncTypeResult> types,
         int matchedSurfaceCount,
         int matchedCurveCount)
@@ -1097,15 +1161,15 @@ public sealed class LivePanelCladdingSurfaceSyncRepository : ILivePanelCladdingS
         {
             Scope = request.Scope,
             SelectedPanelIds = request.SelectedPanelIds,
-            SkippedPanelIds = request.SkippedPanelIds,
-            ChangedPanelIds = panelWrites.Select(item => item.ObjectId).ToArray(),
-            RefreshedSurfaceIds = surfaceWrites.Select(item => item.ObjectId).ToArray(),
-            RefreshedCurveIds = request.CurveWrites.Select(item => item.ObjectId).ToArray(),
+            SkippedPanelIds = outcome.SkippedPanelIds,
+            ChangedPanelIds = outcome.PanelWrites.Select(item => item.ObjectId).ToArray(),
+            RefreshedSurfaceIds = outcome.SurfaceWrites.Select(item => item.ObjectId).ToArray(),
+            RefreshedCurveIds = outcome.CurveWrites.Select(item => item.ObjectId).ToArray(),
             MatchedSurfaceCount = matchedSurfaceCount,
             MatchedCurveCount = matchedCurveCount,
             WorkbookPath = request.WorkbookPath,
             Types = types,
-            Issues = request.Issues,
+            Issues = outcome.Issues,
             RemovedWorkbookTypeCodes = request.RemovedWorkbookTypeCodes
         };
     }
@@ -1248,22 +1312,6 @@ public sealed class LivePanelCladdingSurfaceSyncRepository : ILivePanelCladdingS
         };
     }
 
-    private static void SelectSkippedPanels(RhinoDoc document, IReadOnlyList<Guid> skippedPanelIds)
-    {
-        Guid[] distinctIds = (skippedPanelIds ?? Array.Empty<Guid>())
-            .Where(objectId => objectId != Guid.Empty)
-            .Distinct()
-            .ToArray();
-        if (distinctIds.Length == 0)
-        {
-            return;
-        }
-
-        document.Objects.UnselectAll();
-        document.Objects.Select(distinctIds);
-        document.Views.Redraw();
-    }
-
     private static string GetCanonicalUserText(ObjectAttributes attributes, string canonicalKey)
     {
         var values = attributes.GetUserStrings();
@@ -1383,11 +1431,19 @@ public sealed class LivePanelCladdingSurfaceSyncRepository : ILivePanelCladdingS
         return OperationResponse<RhinoDoc>.Ok(document);
     }
 
+    private sealed record CommitOutcome(
+        IReadOnlyList<PanelCladdingSurfaceSyncIssue> Issues,
+        IReadOnlyList<Guid> SkippedPanelIds,
+        IReadOnlyList<PanelCladdingSurfaceSyncSurfacePlan> SurfaceWrites,
+        IReadOnlyList<PanelCladdingSurfaceSyncCurvePlan> CurveWrites,
+        IReadOnlyList<PanelCladdingSurfaceSyncPanelWrite> PanelWrites);
+
     private sealed record PreparedObject(
         RhinoObject Object,
         ObjectAttributes Original,
         ObjectAttributes Proposed,
-        PanelCladdingSurfaceSyncPanelWrite? PanelWrite);
+        PanelCladdingSurfaceSyncPanelWrite? PanelWrite,
+        Guid OwnerPanelId);
 
     private sealed record PanelReadCandidate(
         RhinoObject Object,

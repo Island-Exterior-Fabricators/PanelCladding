@@ -55,56 +55,40 @@ public sealed class PanelCladdingSurfaceSyncService : IPanelCladdingSurfaceSyncS
             return OperationResponse<PanelCladdingSurfaceSyncResult>.Fail(planned.Message);
         }
         PanelCladdingSurfaceSyncPlan plan = planned.Data;
+        var issues = plan.Issues.ToList();
+        var persistedCellValues = new Dictionary<Guid, IReadOnlyDictionary<string, string>>();
+        foreach (PanelCladdingSurfaceSyncPanelPlan panel in plan.Panels
+                     .Where(panel => panel.CladdingChanged || panel.NameChanged))
+        {
+            OperationResponse<IReadOnlyDictionary<string, string>> persisted = PreparePanelWrite(panel);
+            if (!persisted.Success || persisted.Data is null)
+            {
+                issues.Add(new PanelCladdingSurfaceSyncIssue
+                {
+                    PanelObjectId = panel.ObjectId,
+                    PanelId = panel.PanelId,
+                    Message = persisted.Message
+                });
+                continue;
+            }
+            persistedCellValues[panel.ObjectId] = persisted.Data;
+        }
+
+        var skippedIds = issues.Select(issue => issue.PanelObjectId).Where(id => id != Guid.Empty).ToHashSet();
         PanelCladdingSurfaceSyncPanelPlan[] changedPanels = plan.Panels
-            .Where(panel => panel.CladdingChanged || panel.NameChanged)
+            .Where(panel => (panel.CladdingChanged || panel.NameChanged) && !skippedIds.Contains(panel.ObjectId))
             .ToArray();
         PanelCladdingSurfaceSyncSurfacePlan[] changedSurfaces = plan.Surfaces
-            .Where(surface => surface.MetadataChanged)
+            .Where(surface => surface.MetadataChanged && !skippedIds.Contains(surface.PanelObjectId))
             .ToArray();
         PanelCladdingSurfaceSyncCurvePlan[] changedCurves = plan.Curves
-            .Where(curve => curve.MetadataChanged)
+            .Where(curve => curve.MetadataChanged && !skippedIds.Contains(curve.PanelObjectId))
             .ToArray();
-        Guid[] skippedPanelIds = plan.Issues
+        Guid[] skippedPanelIds = issues
             .Select(issue => issue.PanelObjectId)
             .Where(objectId => objectId != Guid.Empty)
             .Distinct()
             .ToArray();
-
-        var persistedCellValues = new Dictionary<Guid, IReadOnlyDictionary<string, string>>();
-        foreach (PanelCladdingSurfaceSyncPanelPlan panel in changedPanels)
-        {
-            if (!panel.Layout.CanSave)
-            {
-                return OperationResponse<PanelCladdingSurfaceSyncResult>.Fail(
-                    $"PANEL_CLADDING_UNSUPPORTED_PROJECTION: {panel.Layout.GeometryDiagnostic}");
-            }
-            OperationResponse<PanelCladdingTopologyPayloads> topology = _keys.EncodeTopology(
-                panel.Layout.Topology, panel.Layout.HorizontalOffsets.Count, panel.Layout.VerticalOffsets.Count);
-            if (!topology.Success)
-            {
-                return OperationResponse<PanelCladdingSurfaceSyncResult>.Fail(topology.Message);
-            }
-            if (!panel.WritesCladding)
-            {
-                persistedCellValues[panel.ObjectId] = new Dictionary<string, string>();
-                continue;
-            }
-            OperationResponse<PanelCladdingRegionSet> regions = _regions.Resolve(panel.Layout.Cells, panel.CellValues);
-            if (!regions.Success)
-            {
-                return OperationResponse<PanelCladdingSurfaceSyncResult>.Fail(
-                    $"PANEL_CLADDING_SURFACE_SYNC_CELL_GRAPH_INVALID: {panel.ObjectId:D}: {regions.Message}");
-            }
-
-            OperationResponse<IReadOnlyDictionary<string, string>> persisted =
-                BuildPersistedCellValues(panel.Layout, panel.CellValues);
-            if (!persisted.Success || persisted.Data is null)
-            {
-                return OperationResponse<PanelCladdingSurfaceSyncResult>.Fail(
-                    $"PANEL_CLADDING_SURFACE_SYNC_CELL_GRAPH_INVALID: {panel.ObjectId:D}: {persisted.Message}");
-            }
-            persistedCellValues[panel.ObjectId] = persisted.Data;
-        }
 
         var panelWrites = new List<PanelCladdingSurfaceSyncPanelWrite>(changedPanels.Length);
         foreach (PanelCladdingSurfaceSyncPanelPlan panel in changedPanels)
@@ -136,7 +120,7 @@ public sealed class PanelCladdingSurfaceSyncService : IPanelCladdingSurfaceSyncS
                 WorkbookPath = associatedWorkbook,
                 SelectedPanelIds = plan.SelectedPanelIds,
                 SkippedPanelIds = skippedPanelIds,
-                Issues = plan.Issues,
+                Issues = issues,
                 RemovedWorkbookTypeCodes = Array.Empty<string>(),
                 SurfaceWrites = changedSurfaces,
                 CurveWrites = changedCurves,
@@ -146,6 +130,39 @@ public sealed class PanelCladdingSurfaceSyncService : IPanelCladdingSurfaceSyncS
             Array.Empty<PanelCladdingSurfaceSyncTypeResult>(),
             plan.Surfaces.Count,
             plan.Curves.Count);
+    }
+
+    private OperationResponse<IReadOnlyDictionary<string, string>> PreparePanelWrite(
+        PanelCladdingSurfaceSyncPanelPlan panel)
+    {
+        if (!panel.Layout.CanSave)
+        {
+            return OperationResponse<IReadOnlyDictionary<string, string>>.Fail(
+                $"PANEL_CLADDING_UNSUPPORTED_PROJECTION: {panel.Layout.GeometryDiagnostic}");
+        }
+        OperationResponse<PanelCladdingTopologyPayloads> topology = _keys.EncodeTopology(
+            panel.Layout.Topology, panel.Layout.HorizontalOffsets.Count, panel.Layout.VerticalOffsets.Count);
+        if (!topology.Success)
+        {
+            return OperationResponse<IReadOnlyDictionary<string, string>>.Fail(topology.Message);
+        }
+        if (!panel.WritesCladding)
+        {
+            return OperationResponse<IReadOnlyDictionary<string, string>>.Ok(new Dictionary<string, string>());
+        }
+        OperationResponse<PanelCladdingRegionSet> regions = _regions.Resolve(panel.Layout.Cells, panel.CellValues);
+        if (!regions.Success)
+        {
+            return OperationResponse<IReadOnlyDictionary<string, string>>.Fail(
+                $"PANEL_CLADDING_SURFACE_SYNC_CELL_GRAPH_INVALID: {panel.ObjectId:D}: {regions.Message}");
+        }
+
+        OperationResponse<IReadOnlyDictionary<string, string>> persisted =
+            BuildPersistedCellValues(panel.Layout, panel.CellValues);
+        return persisted.Success && persisted.Data is not null
+            ? persisted
+            : OperationResponse<IReadOnlyDictionary<string, string>>.Fail(
+                $"PANEL_CLADDING_SURFACE_SYNC_CELL_GRAPH_INVALID: {panel.ObjectId:D}: {persisted.Message}");
     }
 
     public static OperationResponse<IReadOnlyDictionary<string, string>> BuildPersistedCellValues(

@@ -452,12 +452,16 @@ public sealed class PanelCladdingMatchPlan
     public Guid SourceObjectId { get; init; }
     public IReadOnlyList<PanelCladdingMatchTargetPlan> Targets { get; init; } =
         Array.Empty<PanelCladdingMatchTargetPlan>();
+    public IReadOnlyList<PanelCladdingCheckIssue> Issues { get; init; } =
+        Array.Empty<PanelCladdingCheckIssue>();
 }
 
 public sealed class PanelCladdingMatchResult
 {
     public Guid SourceObjectId { get; init; }
     public IReadOnlyList<Guid> UpdatedTargetIds { get; init; } = Array.Empty<Guid>();
+    public IReadOnlyList<PanelCladdingCheckIssue> Issues { get; init; } =
+        Array.Empty<PanelCladdingCheckIssue>();
 }
 
 public sealed class PanelCladdingClearPanelSnapshot
@@ -486,6 +490,8 @@ public sealed class PanelCladdingClearResult
     public IReadOnlyList<Guid> SelectedObjectIds { get; init; } = Array.Empty<Guid>();
     public IReadOnlyList<Guid> UpdatedObjectIds { get; init; } = Array.Empty<Guid>();
     public int RemovedKeyCount { get; init; }
+    public IReadOnlyList<PanelCladdingCheckIssue> Issues { get; init; } =
+        Array.Empty<PanelCladdingCheckIssue>();
 }
 
 public sealed class PanelCladdingCreateGuideSnapshot
@@ -537,7 +543,8 @@ public sealed class PanelCladdingCreateResult
     public IReadOnlyList<Guid> SelectedPanelIds { get; init; } = Array.Empty<Guid>();
     public IReadOnlyList<Guid> UpdatedPanelIds { get; init; } = Array.Empty<Guid>();
     public IReadOnlyList<Guid> SkippedPanelIds { get; init; } = Array.Empty<Guid>();
-    public IReadOnlyList<string> Issues { get; init; } = Array.Empty<string>();
+    public IReadOnlyList<PanelCladdingCheckIssue> Issues { get; init; } =
+        Array.Empty<PanelCladdingCheckIssue>();
     public int HorizontalOffsetCount { get; init; }
     public int VerticalOffsetCount { get; init; }
     public int CellCount { get; init; }
@@ -569,6 +576,8 @@ public sealed class PanelCladdingCurveTemplatePlan
     public IReadOnlyList<PanelCladdingCurveTemplatePanelPlan> Panels { get; init; } =
         Array.Empty<PanelCladdingCurveTemplatePanelPlan>();
     public IReadOnlyList<Guid> SkippedPanelIds { get; init; } = Array.Empty<Guid>();
+    public IReadOnlyList<PanelCladdingCheckIssue> Issues { get; init; } =
+        Array.Empty<PanelCladdingCheckIssue>();
 }
 
 public sealed class PanelCladdingCurveTemplateResult
@@ -577,6 +586,8 @@ public sealed class PanelCladdingCurveTemplateResult
     public IReadOnlyList<Guid> SelectedPanelIds { get; init; } = Array.Empty<Guid>();
     public IReadOnlyList<Guid> UpdatedPanelIds { get; init; } = Array.Empty<Guid>();
     public IReadOnlyList<Guid> SkippedPanelIds { get; init; } = Array.Empty<Guid>();
+    public IReadOnlyList<PanelCladdingCheckIssue> Issues { get; init; } =
+        Array.Empty<PanelCladdingCheckIssue>();
     public int MergeRunCount { get; init; }
 }
 
@@ -631,6 +642,7 @@ public sealed class PanelCladdingSurfaceSyncIssue
 {
     public Guid PanelObjectId { get; init; }
     public string PanelId { get; init; } = string.Empty;
+    public string Stage { get; init; } = string.Empty;
     public string Message { get; init; } = string.Empty;
 }
 

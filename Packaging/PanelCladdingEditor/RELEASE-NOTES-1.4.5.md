@@ -1,5 +1,5 @@
 PanelCladdingEditor 1.4.5 for Rhino 8 on Windows x64.
-The panel weight `CW_6.02_UNIT_WEIGHT` is no longer refreshed by default; switch it on per model with `PCauto`, and every other command behaves as in 1.4.4.
+The panel weight `CW_6.02_UNIT_WEIGHT` is no longer refreshed by default, one problem panel no longer stops or skips a whole command, every skipped panel is marked with a `check!` dot, and `PCpid` accepts project codes with digits such as `AB3`.
 Read **Before upgrading from 1.2.5** if you still run 1.2.5.
 
 ### Install without administrator access
@@ -20,6 +20,23 @@ Close Rhino and run **Uninstall.cmd** to uninstall.
 
 ### Changes in 1.4.5
 
+- **One problem panel no longer stops a command.**
+  `PCcrvTemplate`, `PCmatchSrf`, `PCmatchCrv`, `PCclear` and the write stage of `PCsyncSrf` and `PCsyncCrv` used to stop the whole run, with no panel changed, when one selected panel could not be read or planned.
+  They now skip that panel, leave it unchanged and process the others, as `PCcreate` and `PCbake` already did.
+  Examples: a `PCmatchCrv` target whose H/V counts differ from the source, a `PCmatchSrf` target the source does not fit, a `PCcrvTemplate` panel with unreadable frame data.
+  A source panel that is also picked as a target is now used as the source only.
+  Locked, hidden and worksession reference panels are skipped before anything is written, instead of making Rhino refuse the write and undo the run.
+  Problems that are not about one panel (the model not saved, nothing selected, an unreadable source panel or workbook, Rhino refusing a write) still stop the run and undo it.
+  `PCpid` is unchanged: it numbers every panel together, so it still stops on any problem panel.
+- **Every skipped panel is marked with a `check!` dot.**
+  `PCcreate`, `PCclear`, `PCcrvTemplate`, `PCmatchSrf`, `PCmatchCrv`, `PCbake`, `PCsyncSrf` and `PCsyncCrv` put one text dot at the centre of each panel they skipped, on layer `Reference::Dots - PanelCladding` (created in red when missing).
+  The dot shows `check!`; its secondary text names the command, the problem and why the panel was skipped, and its attributes (`PC_Check_Panel`, `PC_Check_PID`, `PC_Check_Command`, `PC_Check_Stage`, `PC_Check_Detail`, `PC_Check_Date`) keep the details and the date.
+  Skipped panels are listed on the command line and left selected; one Undo removes the dots with the rest of the run.
+  The next run of the same command on a panel removes the dot it left there; dots of other commands stay.
+  `PCbake` no longer uses the layer `PCbake Issues`: it removes its old dots from the panels it bakes, and the empty layer can be deleted.
+  `PCcrvTemplate` panels that already have merge runs are marked too.
+- **PCpid accepts digits in the project code.**
+  The code is any three letters or digits, such as `ABC` or `AB3`; before, only three letters were accepted, so models whose code has a digit could not use it.
 - **The weight auto attribute is off by default.**
   In a model where nobody has saved a choice in `PCauto`, the plug-in keeps the sizes, area and `UD_PLANE` current but no longer refreshes `CW_6.02_UNIT_WEIGHT`.
   This includes existing models: the weight they already hold is kept as it is, so it can be filled by hand.
@@ -84,5 +101,5 @@ The full details are in the package README.
 ### Validation
 
 The release check passed on the release commit: Debug and Release builds with zero warnings and errors, compiled assembly/class GUID and version checks, the payload hashes, and the extracted-package install/repair/validate/uninstall and registration tests, which expect the 14 commands, under non-elevated Windows PowerShell 5.1.
-The repository check passed on the same commit in the pre-push hook, including the full regression suite (84 smokes) in both configurations with the updated PCauto checks for the weight default and the `none` value.
-The weight default has not been run in a live Rhino acceptance session.
+The repository check passed on the same commit in the pre-push hook, including the full regression suite (84 smokes) in both configurations with the updated PCauto checks for the weight default and the `none` value, the PCpid project-code checks, and the skip and `check!` dot checks for every PC command except PCpid.
+Neither the weight default nor the `check!` dots have been run in a live Rhino acceptance session.

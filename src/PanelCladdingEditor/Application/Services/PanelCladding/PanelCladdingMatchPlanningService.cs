@@ -7,6 +7,8 @@ namespace PanelCladdingEditor.Application.Services.PanelCladding;
 
 public sealed partial class PanelCladdingMatchPlanningService : IPanelCladdingMatchPlanningService
 {
+    public const string GeometryMismatchStage = "Does not fit the source";
+
     private readonly PanelCladdingKeyService _keys;
     private readonly PanelCladdingLogicService _claddingLogic;
     private readonly PanelCladdingLogicalCellService _logicalCells;
@@ -57,6 +59,7 @@ public sealed partial class PanelCladdingMatchPlanningService : IPanelCladdingMa
         }
 
         var targetPlans = new List<PanelCladdingMatchTargetPlan>(distinctTargets.Length);
+        var issues = new List<PanelCladdingCheckIssue>();
         foreach (PanelCladdingMatchPanelSnapshot target in distinctTargets)
         {
             OperationResponse<TargetCladdingConfiguration> targetConfiguration =
@@ -65,9 +68,10 @@ public sealed partial class PanelCladdingMatchPlanningService : IPanelCladdingMa
                 target);
             if (!targetConfiguration.Success || targetConfiguration.Data is null)
             {
-                return OperationResponse<PanelCladdingMatchPlan>.Fail(
+                issues.Add(new PanelCladdingCheckIssue(target.ObjectId, GeometryMismatchStage,
                     $"PANEL_CLADDING_MATCH_GEOMETRY_MISMATCH: {target.ObjectId:D}: " +
-                    targetConfiguration.Message);
+                    targetConfiguration.Message));
+                continue;
             }
 
             var deletes = target.UserText.Keys
@@ -88,7 +92,8 @@ public sealed partial class PanelCladdingMatchPlanningService : IPanelCladdingMa
         return OperationResponse<PanelCladdingMatchPlan>.Ok(new PanelCladdingMatchPlan
         {
             SourceObjectId = source.ObjectId,
-            Targets = targetPlans
+            Targets = targetPlans,
+            Issues = issues
         });
     }
 

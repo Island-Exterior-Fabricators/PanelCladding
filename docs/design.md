@@ -167,7 +167,7 @@ Managed objects are generated from panel attributes by PCbake and read back by P
   PCsync additionally requires geometric association with exactly one selected panel (`LivePanelCladdingGeometryPartitionService.IsAssociated`; ambiguity is an issue).
 - **CID scope.**
   CIDs are re-derived, never edited directly: changing PID, unit type or role and running any normalizing write updates the panel CID and name; PCbake rebuilds surfaces with new CIDs; PCsync reindexes dependency PID, CID, `CRV`, name, lot and colour without moving geometry.
-  Selected panels sharing a CID are skipped by PCbake like any other failing panel (`Svc/PanelCladdingUpdateSelectionService.cs`, below); duplicate selected PIDs fail PCsync.
+  Selected panels sharing a CID are skipped by PCbake like any other failing panel (`Svc/PanelCladdingUpdateSelectionService.cs`, below); PCsync skips every selected panel of a duplicated PID, since it cannot tell which one is wrong.
 - **Lot (release).**
   A dependency's `CW_1.05_LOT` mirrors the panel: case variants removed, absent when the panel has none, drift alone counts as a change.
 - **Coverage metadata.**
@@ -179,20 +179,27 @@ Managed objects are generated from panel attributes by PCbake and read back by P
 - **Locked and hidden objects** (`Live/LivePanelCladdingUpdateService.cs`).
   Dependencies are found including locked and hidden ones (reference objects excluded) and changed with `Replace(..., ignoreModes: true)` / `Delete(..., ignoreModes: true)`, keeping the object's `Mode`.
   Locked, hidden or reference source panels are skipped as issues.
-- **Per-panel issues** (`Svc/PanelCladdingBakeIssueService.cs`, `Live/LivePanelCladdingBakeIssueDots.cs`).
+- **Per-panel issues in PCbake** (`Svc/PanelCladdingBakeIssueService.cs`).
   PCbake skips a panel with its own problem (not found, no PID, not editable, duplicate CID, point order, surface or curve generation, an uncreatable layer name, two dependents with one CID) and bakes the rest.
   A skipped panel is not changed: only candidates get CID and point-order writes, and a candidate that fails later has both restored.
   Every selected panel with a PID stays an ownership candidate, so a skipped panel's dependents are never matched to another panel.
-  Each skipped panel gets a `TextDot` at its bounding-box centre on the top-level layer `PCbake Issues` (red when created) with `PCbake: <stage>` and a short reason, user text `PCbake_Panel` (panel object id) and `PCbake_Issue` (full reason), and stays selected.
-  A run first deletes the dots of all panels it was given.
-  Failures that are not about one panel still roll back the whole run.
+- **Skipped panels and check dots** (`Svc/PanelCladdingCheckDotService.cs`, `Live/LivePanelCladdingCheckDots.cs`, `UI/PanelCladdingCheckReport.cs`).
+  PCcreate, PCclear, PCcrvTemplate, PCmatchSrf, PCmatchCrv, PCsyncSrf, PCsyncCrv and PCbake skip a panel with its own problem, leave it unchanged and process the rest; a run in which every panel is skipped still succeeds.
+  Per-panel problems include: not found; locked, hidden or a worksession reference object (checked before planning, because Rhino refuses those writes); unreadable panel data; a per-panel planning failure; a PCmatch target that does not fit the source (PCmatchCrv: different H/V counts); a PCcrvTemplate panel that already has merge runs; a PCsync panel whose topology, regions or frame assignments cannot be encoded, skipped together with its surfaces and curves.
+  Each skipped panel gets one `TextDot` at its bounding-box centre on `Reference::Dots - PanelCladding` (layer red when created, `Reference` created if missing), text `check!`, secondary text `<command> skipped this panel and left it unchanged.` plus the step and a short reason, object name `<command> check`, and user text `PC_Check_Panel` (panel object id), `PC_Check_PID`, `PC_Check_Command`, `PC_Check_Stage`, `PC_Check_Detail` (full reason) and `PC_Check_Date` (`yyyy-MM-dd HH:mm:ss`, local time).
+  The dots are written in the run's Undo record, skipped panels are left selected, and the command line lists each one.
+  A run first deletes the dots its own command left on the panels it was given, so a fixed panel loses its dot on the next run of that command; dots of other commands stay.
+  PCbake also deletes its pre-1.4.5 dots (`PCbake_Panel`, layer `PCbake Issues`) on the panels it bakes.
+  A PCmatch source that is also picked as a target is used as the source only.
+  Failures that are not about one panel (no document, no selection, a missing PCcreate guide curve, an unreadable PCmatch source, the workbook, Undo, Rhino refusing a write, stale objects between PCsync read and commit) still fail or roll back the whole run.
+  PCpid still stops on any problem panel, because its numbering is clustered over every panel in the panel-layer tree.
 - **Point order.**
   PCbake and PCpid rebuild straight quad panels to the standard corner order in the same Undo scope (`Svc/PanelCladdingPointOrderService.cs`, `Live/LivePanelCladdingPointOrderService.cs`); unsupported shapes are skipped with a warning.
 
 ## Layers and naming
 
 - **Project code** (`Svc/PanelCladdingProjectService.cs`): from the saved file name, the text before the first ` - `, cut at the first non-alphanumeric character, upper case (`ABC - Wireframe.3dm` → `ABC`); empty for an unsaved document.
-  PCpid prompts for a three-letter code, defaulting to it.
+  PCpid prompts for a three-character code of ASCII letters or digits (`ABC`, `AB3`), defaulting to it.
 - **Layer standard** (`Svc/PanelCladdingExtrusionPlanningService.cs`): the root is the top-level `<CODE>-IEF-Wireframe` (any `*-IEF-Wireframe` when there is no code); panels live on `<root>::Surfaces - PNL::Surfaces - <type>…`; curves on `<root>::Curves - PNL::Curves - <type>…`.
   A panel directly on `Surfaces - PNL` cannot route curves (`PANEL_CLADDING_PANEL_TYPE_LAYER_REQUIRED`).
   Adapters call these predicates (`IsPanelLayerPath`, `IsCurveLayerPath`, `IsPanelBranchPath`, `ResolveCurveLayerPath`) instead of parsing paths themselves.

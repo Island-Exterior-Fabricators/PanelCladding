@@ -88,7 +88,8 @@ Run `PCbake`, select the panels and choose `Scope`: `Surfaces` (default), `Curve
 Panels need a `CW_1.05_LOT` value before their surfaces can be baked.
 Rerun `PCbake` after any change: surfaces and curves are overwritten in place from the panel's current values, missing ones are added and obsolete ones removed.
 Hand edits on baked geometry are replaced, so sync them first (step 6) if you want to keep them.
-A panel that cannot be baked (no PID, a duplicate CID, a layout that cannot be generated, ...) is skipped and left unchanged: a red dot on layer `PCbake Issues` says why, the command line lists it and it stays selected.
+A panel that cannot be baked (no PID, a duplicate CID, a layout that cannot be generated, ...) is skipped and left unchanged: a `check!` dot on layer `Reference::Dots - PanelCladding` says why, the command line lists it and it stays selected.
+`PCcreate`, `PCclear`, `PCcrvTemplate`, `PCmatchSrf`, `PCmatchCrv`, `PCsyncSrf` and `PCsyncCrv` skip and mark problem panels the same way.
 Fix it and bake it again; its dot is removed.
 
 ### 6. Edit geometry by hand (optional)

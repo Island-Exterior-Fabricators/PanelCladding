@@ -209,7 +209,7 @@ internal static class Program
                     [PanelCladdingKeyService.GetHorizontalOffsetKey(0)] = "30",
                     [PanelCladdingKeyService.GetVerticalOffsetKey(0)] = "50"
                 }, 100d, 100d)]);
-        RequireFailure(mismatch, "LAYOUT_MISMATCH");
+        RequireSkippedTarget(mismatch, "LAYOUT_MISMATCH");
 
         var invalidSourceText = new Dictionary<string, string>(sourceText, StringComparer.OrdinalIgnoreCase)
         {
@@ -405,11 +405,14 @@ internal static class Program
         };
         OperationResponse<PanelCladdingMatchPlan> rejected = planner.CreatePlan(source,
             [targets[0], MatchSnapshot(targets[1].ObjectId, badTarget, 220d, 300d)]);
-        RequireFailure(rejected, "TARGET_INVALID");
-        Require(rejected.Data is null, "A bad later target must not return a partial match plan.");
+        Require(rejected.Success && rejected.Data is not null &&
+                rejected.Data.Targets.Select(target => target.ObjectId).SequenceEqual([targets[0].ObjectId]) &&
+                rejected.Data.Issues.Single().PanelObjectId == targets[1].ObjectId &&
+                rejected.Data.Issues.Single().Detail.Contains("TARGET_INVALID", StringComparison.Ordinal),
+            "A bad later target must be skipped while the good target is still planned.");
         Console.WriteLine("[OK] PCmatchCrv copies perimeter, merged, vertical and hidden assignments; formulas generate on target-sized curves.");
         Console.WriteLine("[OK] PCmatchCrv copies frame configuration, replaces/clears stale assignments, supports legacy payloads and is idempotent.");
-        Console.WriteLine("[OK] Malformed payloads and inconsistent merged assignments reject before any target plan is returned.");
+        Console.WriteLine("[OK] A malformed source rejects the run; a malformed target is skipped and the other targets are planned.");
     }
 
     private static void VerifyCommandContract()
@@ -513,6 +516,15 @@ internal static class Program
             throw new InvalidOperationException(response.Message);
         }
         return response.Data;
+    }
+
+    private static void RequireSkippedTarget(OperationResponse<PanelCladdingMatchPlan> response, string token)
+    {
+        Require(response.Success && response.Data is not null && response.Data.Targets.Count == 0 &&
+                response.Data.Issues.Count == 1 &&
+                response.Data.Issues[0].Detail.Contains(token, StringComparison.Ordinal),
+            $"Expected the target to be skipped with {token}, got: {response.Message} " +
+            string.Join("; ", response.Data?.Issues.Select(issue => issue.Detail) ?? []));
     }
 
     private static void RequireFailure<T>(OperationResponse<T> response, string expected)

@@ -290,10 +290,11 @@ internal static class Program
         OperationResponse<PanelCladdingMatchPlan> rejected = planner.CreatePlan(
             Snapshot(SourceId, source, 100d, 60d),
             [Snapshot(TargetId, target, 80d, 70d)]);
-        Require(!rejected.Success && rejected.Message.Contains(
-                "PANEL_CLADDING_MATCH_TARGET_PARTITION_NOT_REPRESENTABLE",
-                StringComparison.Ordinal),
-            $"Missing required divider did not reject: {rejected.Message}");
+        Require(rejected.Success && rejected.Data is not null && rejected.Data.Targets.Count == 0 &&
+                rejected.Data.Issues.Single().Detail.Contains(
+                    "PANEL_CLADDING_MATCH_TARGET_PARTITION_NOT_REPRESENTABLE",
+                    StringComparison.Ordinal),
+            $"Missing required divider did not skip the target: {rejected.Message}");
     }
 
     private static void VerifySignatureKeysAreRetiredFromMatchPlans()

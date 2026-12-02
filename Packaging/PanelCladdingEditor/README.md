@@ -12,11 +12,16 @@ It treats the selected panels' saved attributes as authoritative and bakes them 
 Its `Scope` option is `Surfaces` (the default on every run), `Curves` or `All`; objects of a kind outside the scope are left as they are.
 Cladding surfaces and extrusion curves are reconciled alike from the panel's current values: matching objects are overwritten in place (geometry, layer, colour and user text), missing ones are created, and stale or duplicate ones are deleted.
 Edits made directly on baked curves or surfaces are replaced, so run `PCsyncSrf` or `PCsyncCrv` first to keep them; one Undo restores the whole run.
-A panel with its own problem (no PID, locked or hidden, duplicate CID, a layout that cannot be generated, a layer name Rhino cannot create) does not stop the run: it is skipped and left unchanged, marked with a red dot on layer `PCbake Issues` that names the problem, listed on the command line and left selected, while the other panels bake.
-The next `PCbake` on that panel removes its dot.
+A panel with its own problem (no PID, locked or hidden, duplicate CID, a layout that cannot be generated, a layer name Rhino cannot create) does not stop the run: it is skipped, left unchanged and marked, while the other panels bake.
+A panel with its own problem does not stop a command: `PCcreate`, `PCclear`, `PCcrvTemplate`, `PCmatchSrf`, `PCmatchCrv`, `PCbake`, `PCsyncSrf` and `PCsyncCrv` skip it, leave it unchanged and process the other panels.
+Since 1.4.5 every skipped panel gets a `check!` text dot at its centre on layer `Reference::Dots - PanelCladding`; the dot's secondary text names the command, the problem and why the panel was skipped, and its attributes keep the panel id, PID, command, step, full reason and date.
+Skipped panels are also listed on the command line and left selected.
+The next run of the same command on that panel removes its dot; dots of other commands stay until their own command runs again.
+Locked, hidden and worksession reference panels are skipped this way too.
+`PCpid` still stops on any problem panel, because it numbers every panel together.
 `PCsyncSrf` and `PCsyncCrv` go the other way, reading edited geometry back into the panel.
 `PCcrvTemplate` assigns a full-run horizontal or vertical merge mask only to selected panel Breps that do not already have a merge code.
-Configured panels in a mixed selection are skipped and reported while the remaining eligible panels are updated.
+Configured panels in a mixed selection are skipped, marked with a `check!` dot and reported while the remaining eligible panels are updated.
 Selecting only configured panels succeeds without changes.
 A one-row/one-column case with no applicable run remains mask-free.
 Surface commands operate only on cladding Breps; curve commands operate only on extrusion curves.
@@ -174,7 +179,7 @@ Since 1.0.93, PCpid measures the outer boundary on Rhino's verified face plane.
 It no longer treats bounding-box thickness as nonplanarity; actual nonplanar surfaces are still rejected at the document tolerance.
 
 `PCpid` (1.0.89) is the first setup step, before PCcreate.
-In a saved document it prompts for a three-letter project code, the panels to update, a north-facade panel, and a first-floor panel.
+In a saved document it prompts for a three-character project code of letters or digits, the panels to update, a north-facade panel, and a first-floor panel.
 It writes `CW_1.03_ELEVATION`, `CW_1.04_LEVEL`, `CW_1.01_PID` and `CW_1.02_CID`, for example `PID-ABC-W3-05-11` and `CID-ABC-W3-05-11`.
 CID keeps the existing unit-type role suffix policy, and the panel name follows the existing shortened-CID convention.
 Bay is the last PID/CID segment; PCpid does not introduce another user-text key.

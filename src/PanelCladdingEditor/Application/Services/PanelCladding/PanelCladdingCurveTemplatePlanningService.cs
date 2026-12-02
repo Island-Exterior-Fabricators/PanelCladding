@@ -5,6 +5,9 @@ namespace PanelCladdingEditor.Application.Services.PanelCladding;
 
 public sealed class PanelCladdingCurveTemplatePlanningService
 {
+    public const string AlreadyConfiguredStage = "Already configured";
+    public const string PlanningStage = "Curve template";
+
     private readonly PanelCladdingKeyService _keys;
 
     public PanelCladdingCurveTemplatePlanningService(PanelCladdingKeyService keys)
@@ -34,19 +37,22 @@ public sealed class PanelCladdingCurveTemplatePlanningService
         }
 
         var panelPlans = new List<PanelCladdingCurveTemplatePanelPlan>(distinctPanels.Length);
-        var skippedPanelIds = new List<Guid>();
+        var issues = new List<PanelCladdingCheckIssue>();
         foreach (PanelCladdingCurveTemplatePanelSnapshot panel in distinctPanels)
         {
             if (panel.HasMergeMask)
             {
-                skippedPanelIds.Add(panel.ObjectId);
+                issues.Add(new PanelCladdingCheckIssue(panel.ObjectId, AlreadyConfiguredStage,
+                    "PANEL_CLADDING_CURVE_TEMPLATE_ALREADY_CONFIGURED: the panel already has merge runs, " +
+                    "which PCcrvTemplate does not overwrite"));
                 continue;
             }
             OperationResponse<PanelCladdingCurveTemplatePanelPlan> planned = CreatePanelPlan(panel, priority);
             if (!planned.Success || planned.Data is null)
             {
-                return OperationResponse<PanelCladdingCurveTemplatePlan>.Fail(
-                    $"PANEL_CLADDING_CURVE_TEMPLATE_PANEL_INVALID: {panel.ObjectId:D}: {planned.Message}");
+                issues.Add(new PanelCladdingCheckIssue(panel.ObjectId, PlanningStage,
+                    $"PANEL_CLADDING_CURVE_TEMPLATE_PANEL_INVALID: {panel.ObjectId:D}: {planned.Message}"));
+                continue;
             }
             panelPlans.Add(planned.Data);
         }
@@ -55,7 +61,8 @@ public sealed class PanelCladdingCurveTemplatePlanningService
         {
             Priority = priority,
             Panels = panelPlans,
-            SkippedPanelIds = skippedPanelIds
+            SkippedPanelIds = issues.Select(issue => issue.PanelObjectId).ToArray(),
+            Issues = issues
         });
     }
 

@@ -195,37 +195,35 @@ internal static class Program
 
     private static void VerifyIssueDotRules()
     {
-        var excluded = new PanelCladdingBakeIssue(PanelA, PanelCladdingBakeIssueService.CurveStage,
+        var excluded = new PanelCladdingCheckIssue(PanelA, PanelCladdingBakeIssueService.CurveStage,
             "PANEL_CLADDING_PANEL_LAYER_EXCLUDED: ABC-IEF-Wireframe::Curves - PNL::Curves - Not in Scope");
-        Require(PanelCladdingBakeIssueService.DotText(excluded) ==
-                "PCbake: Curves\nPANEL_LAYER_EXCLUDED: ABC-IEF-Wireframe::Curves - PNL::Curves - Not in Scope",
+        Require(PanelCladdingCheckDotService.SecondaryText("PCbake", excluded) ==
+                "PCbake skipped this panel and left it unchanged.\n" +
+                "Curves: PANEL_LAYER_EXCLUDED: ABC-IEF-Wireframe::Curves - PNL::Curves - Not in Scope",
             "The dot must name the stage and the reason without the PANEL_CLADDING_ prefix.");
-        var noPid = new PanelCladdingBakeIssue(PanelA, PanelCladdingBakeIssueService.PidStage,
+        var noPid = new PanelCladdingCheckIssue(PanelA, PanelCladdingBakeIssueService.PidStage,
             $"PANEL_CLADDING_UPDATE_PID_REQUIRED: {PanelA:D}");
-        Require(PanelCladdingBakeIssueService.DotText(noPid) == "PCbake: No PID\nUPDATE_PID_REQUIRED",
+        Require(PanelCladdingCheckDotService.SecondaryText("PCbake", noPid) ==
+                "PCbake skipped this panel and left it unchanged.\nNo PID: UPDATE_PID_REQUIRED",
             "Object ids must be left out of the dot text.");
-        Require(PanelCladdingBakeIssueService.DotText(new PanelCladdingBakeIssue(PanelA, "Duplicate CID", "")) ==
-                "PCbake: Duplicate CID",
-            "A dot without detail shows the stage only.");
-        string longText = PanelCladdingBakeIssueService.ShortDetail(new string('X', 200));
-        Require(longText.Length == 80 && longText.EndsWith('…'), "Long reasons must be shortened on the dot.");
 
-        IReadOnlyList<PanelCladdingBakeIssue> merged = PanelCladdingBakeIssueService.Merge(
+        IReadOnlyList<PanelCladdingCheckIssue> merged = PanelCladdingBakeIssueService.Merge(
         [
-            new PanelCladdingBakeIssue(PanelA, PanelCladdingBakeIssueService.NotEditableStage, "first"),
-            new PanelCladdingBakeIssue(PanelA, PanelCladdingBakeIssueService.SurfaceStage, "later"),
-            new PanelCladdingBakeIssue(PanelB, PanelCladdingBakeIssueService.DuplicateCidStage, "CID-B"),
-            new PanelCladdingBakeIssue(Guid.Empty, PanelCladdingBakeIssueService.PidStage, "none")
+            new PanelCladdingCheckIssue(PanelA, PanelCladdingBakeIssueService.NotEditableStage, "first"),
+            new PanelCladdingCheckIssue(PanelA, PanelCladdingBakeIssueService.SurfaceStage, "later"),
+            new PanelCladdingCheckIssue(PanelB, PanelCladdingBakeIssueService.DuplicateCidStage, "CID-B"),
+            new PanelCladdingCheckIssue(Guid.Empty, PanelCladdingBakeIssueService.PidStage, "none")
         ]);
         Require(merged.Count == 2 && merged[0].Detail == "first" && merged[1].PanelObjectId == PanelB,
             "Each panel keeps one issue, the earliest one.");
 
         var panels = new HashSet<Guid> { PanelA };
-        Require(PanelCladdingBakeIssueService.IsDotOf($" {PanelA:D} ", panels) &&
-                !PanelCladdingBakeIssueService.IsDotOf(PanelB.ToString("D"), panels) &&
-                !PanelCladdingBakeIssueService.IsDotOf(null, panels) &&
-                !PanelCladdingBakeIssueService.IsDotOf("not a guid", panels),
-            "Only dots of the panels given to the run are replaced.");
+        Require(PanelCladdingCheckDotService.IsDotOf("PCbake", $" {PanelA:D} ", "PCbake", panels) &&
+                !PanelCladdingCheckDotService.IsDotOf("PCbake", PanelB.ToString("D"), "PCbake", panels) &&
+                !PanelCladdingCheckDotService.IsDotOf("PCbake", null, "PCbake", panels) &&
+                !PanelCladdingCheckDotService.IsDotOf("PCbake", "not a guid", "PCbake", panels) &&
+                PanelCladdingCheckDotService.IsLegacyBakeDotOf("PCbake", PanelA.ToString("D"), panels),
+            "Only dots of the panels given to the run are replaced, old PCbake Issues dots included.");
         Console.WriteLine("[OK] issue dots name the stage and a short reason; one dot per panel; a run replaces only its panels' dots");
     }
 
@@ -247,7 +245,7 @@ internal static class Program
             "IsCreatableLayerPath(document, layerPath)",
             "PANEL_CLADDING_UPDATE_DUPLICATE_EXPECTED_CID",
             "baked.Select(source => source.ObjectId).ToHashSet(),",
-            "LivePanelCladdingBakeIssueDots.Mark(",
+            "LivePanelCladdingCheckDots.Mark(",
             "result.Issues = PanelCladdingBakeIssueService.Merge(issues);"
         };
         foreach (string token in required)
@@ -268,22 +266,29 @@ internal static class Program
         }
 
         string dots = Source("src", "PanelCladdingEditor", "Infrastructure", "Rhino", "Live", "PanelCladding",
-            "LivePanelCladdingBakeIssueDots.cs");
+            "LivePanelCladdingCheckDots.cs");
         foreach (string token in new[]
                  {
                      "ObjectTypeFilter = ObjectType.TextDot",
-                     "PanelCladdingBakeIssueService.IsDotOf(",
+                     "PanelCladdingCheckDotService.IsDotOf(",
+                     "PanelCladdingCheckDotService.IsLegacyBakeDotOf(",
                      "document.Objects.Delete(dot, quiet: true, ignoreModes: true)",
                      "document.Objects.AddTextDot(dot, attributes)",
-                     "PanelCladdingBakeIssueService.PanelUserTextKey, issue.PanelObjectId.ToString(\"D\")"
+                     "PanelCladdingCheckDotService.DotText,",
+                     "SecondaryText = PanelCladdingCheckDotService.SecondaryText(command, issue)",
+                     "PanelCladdingCheckDotService.PanelUserTextKey, issue.PanelObjectId.ToString(\"D\")",
+                     "PanelCladdingCheckDotService.DateUserTextKey, date",
+                     "ParentLayerId = document.Layers[parentIndex].Id"
                  })
         {
-            Require(dots.Contains(token, StringComparison.Ordinal), $"Issue dots are missing: {token}");
+            Require(dots.Contains(token, StringComparison.Ordinal), $"Check dots are missing: {token}");
         }
 
         string command = Source("src", "PanelCladdingEditor", "UI", "PanelCladdingBakeCommand.cs");
-        Require(command.Contains("foreach (PanelCladdingBakeIssue issue in result.Issues)", StringComparison.Ordinal) &&
-                command.Contains("PanelCladdingBakeIssueService.IssueLayerPath", StringComparison.Ordinal),
+        string report = Source("src", "PanelCladdingEditor", "UI", "PanelCladdingCheckReport.cs");
+        Require(command.Contains("PanelCladdingCheckReport.Write(result.Issues);", StringComparison.Ordinal) &&
+                report.Contains("PanelCladdingCheckDotService.LayerPath", StringComparison.Ordinal) &&
+                report.Contains("foreach (PanelCladdingCheckIssue issue in issues)", StringComparison.Ordinal),
             "PCbake must report every skipped panel and where its dot is.");
         Console.WriteLine("[OK] live bake skips a failing panel whole, restores its source writes and marks it; the batch goes on");
     }

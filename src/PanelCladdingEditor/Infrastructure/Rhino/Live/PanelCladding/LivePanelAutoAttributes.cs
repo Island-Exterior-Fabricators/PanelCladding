@@ -124,20 +124,24 @@ internal static class LivePanelAutoAttributes
                     ObjectTypeFilter = ObjectType.Surface | ObjectType.Brep | ObjectType.Extrusion
                 }).ToArray();
                 PanelCladdingAutoAttributeSettings settings = ReadSettings(document);
-                int updated = panels.Count(panel => Refresh(document, panel, settings));
+                var failures = new List<string>();
+                int updated = panels.Count(panel => TryRefresh(document, panel, settings, failures));
                 if (updated > 0)
                 {
                     RhinoApp.WriteLine($"PanelCladdingEditor: unit dimension, area, weight and UD_PLANE refreshed on {updated} panel(s).");
                 }
+                ReportFailures(failures);
             }
             foreach ((uint serial, HashSet<Guid> ids) in batches)
             {
                 if (scans.Contains(serial) || RhinoDoc.FromRuntimeSerialNumber(serial) is not RhinoDoc document) continue;
                 PanelCladdingAutoAttributeSettings settings = ReadSettings(document);
+                var failures = new List<string>();
                 foreach (Guid id in ids)
                 {
-                    if (document.Objects.FindId(id) is RhinoObject panel) Refresh(document, panel, settings);
+                    if (document.Objects.FindId(id) is RhinoObject panel) TryRefresh(document, panel, settings, failures);
                 }
+                ReportFailures(failures);
             }
         }
         catch (Exception exception)
@@ -147,6 +151,33 @@ internal static class LivePanelAutoAttributes
         finally
         {
             _writing = false;
+        }
+    }
+
+    private static bool TryRefresh(
+        RhinoDoc document,
+        RhinoObject panel,
+        PanelCladdingAutoAttributeSettings settings,
+        List<string> failures)
+    {
+        try
+        {
+            return Refresh(document, panel, settings);
+        }
+        catch (Exception exception)
+        {
+            failures.Add($"{panel.Id:D}: {exception.Message}");
+            return false;
+        }
+    }
+
+    private static void ReportFailures(IReadOnlyList<string> failures)
+    {
+        if (failures.Count == 0) return;
+        RhinoApp.WriteLine($"PanelCladdingEditor: panel attributes not refreshed on {failures.Count} panel(s); the others were refreshed.");
+        foreach (string failure in failures.Take(10))
+        {
+            RhinoApp.WriteLine($"PanelCladdingEditor: not refreshed {failure}");
         }
     }
 

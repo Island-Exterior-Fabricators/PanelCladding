@@ -58,10 +58,8 @@ public sealed class PanelCladdingUpdateResult
     public IReadOnlyList<Guid> UpdatedSurfaceIds { get; init; } = Array.Empty<Guid>();
     public IReadOnlyList<Guid> UpdatedCurveIds { get; init; } = Array.Empty<Guid>();
     public IReadOnlyList<Guid> DeletedObjectIds { get; init; } = Array.Empty<Guid>();
-    public IReadOnlyList<PanelCladdingBakeIssue> Issues { get; set; } = Array.Empty<PanelCladdingBakeIssue>();
+    public IReadOnlyList<PanelCladdingCheckIssue> Issues { get; set; } = Array.Empty<PanelCladdingCheckIssue>();
 }
-
-public sealed record PanelCladdingBakeIssue(Guid PanelObjectId, string Stage, string Detail);
 
 public sealed record PanelCladdingUpdateSource(Guid ObjectId, string PanelId, string PanelCid);
 

@@ -69,6 +69,7 @@ public sealed class PanelCladdingClearCommand : RhinoCommand
         RhinoApp.WriteLine(
             $"PCclear removed {response.Data.RemovedKeyCount} cladding key(s) " +
             $"from {response.Data.UpdatedObjectIds.Count} of {response.Data.SelectedObjectIds.Count} selected panel(s).");
+        PanelCladdingCheckReport.Write(response.Data.Issues);
         return Result.Success;
     }
 }

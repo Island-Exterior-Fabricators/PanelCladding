@@ -15,13 +15,16 @@ public sealed class LivePanelCladdingMatchService : ILivePanelCladdingMatchServi
 {
     private readonly ILivePanelCladdingRepository _repository;
     private readonly IPanelCladdingMatchPlanningService _planning;
+    private readonly string _commandName;
 
     public LivePanelCladdingMatchService(
         ILivePanelCladdingRepository repository,
-        IPanelCladdingMatchPlanningService planning)
+        IPanelCladdingMatchPlanningService planning,
+        string commandName)
     {
         _repository = repository;
         _planning = planning;
+        _commandName = commandName;
     }
 
     public OperationResponse<PanelCladdingMatchResult> Match(
@@ -43,37 +46,11 @@ public sealed class LivePanelCladdingMatchService : ILivePanelCladdingMatchServi
             return OperationResponse<PanelCladdingMatchResult>.Fail(
                 "PANEL_CLADDING_MATCH_TARGET_REQUIRED");
         }
-        if (targetIds.Contains(sourceObjectId))
+        targetIds = targetIds.Where(objectId => objectId != sourceObjectId).ToArray();
+        if (targetIds.Length == 0)
         {
             return OperationResponse<PanelCladdingMatchResult>.Fail(
                 "PANEL_CLADDING_MATCH_SOURCE_IS_TARGET");
-        }
-
-        OperationResponse<PanelCladdingMatchPanelSnapshot> source =
-            _repository.ReadMatchPanel(filePath, sourceObjectId);
-        if (!source.Success || source.Data is null)
-        {
-            return OperationResponse<PanelCladdingMatchResult>.Fail(
-                $"PANEL_CLADDING_MATCH_SOURCE_READ_FAILED: {sourceObjectId:D}: {source.Message}");
-        }
-
-        var targets = new List<PanelCladdingMatchPanelSnapshot>(targetIds.Length);
-        foreach (Guid targetId in targetIds)
-        {
-            OperationResponse<PanelCladdingMatchPanelSnapshot> target =
-                _repository.ReadMatchPanel(filePath, targetId);
-            if (!target.Success || target.Data is null)
-            {
-                return OperationResponse<PanelCladdingMatchResult>.Fail(
-                    $"PANEL_CLADDING_MATCH_TARGET_READ_FAILED: {targetId:D}: {target.Message}");
-            }
-            targets.Add(target.Data);
-        }
-
-        OperationResponse<PanelCladdingMatchPlan> planned = _planning.CreatePlan(source.Data, targets);
-        if (!planned.Success || planned.Data is null)
-        {
-            return OperationResponse<PanelCladdingMatchResult>.Fail(planned.Message);
         }
 
         OperationResponse<RhinoDoc> resolved = ResolveDocument(filePath);
@@ -83,14 +60,63 @@ public sealed class LivePanelCladdingMatchService : ILivePanelCladdingMatchServi
         }
         RhinoDoc document = resolved.Data;
 
-        var prepared = new List<PreparedTarget>(planned.Data.Targets.Count);
-        foreach (PanelCladdingMatchTargetPlan targetPlan in planned.Data.Targets)
+        OperationResponse<PanelCladdingMatchPanelSnapshot> source =
+            _repository.ReadMatchPanel(filePath, sourceObjectId);
+        if (!source.Success || source.Data is null)
+        {
+            return OperationResponse<PanelCladdingMatchResult>.Fail(
+                $"PANEL_CLADDING_MATCH_SOURCE_READ_FAILED: {sourceObjectId:D}: {source.Message}");
+        }
+
+        var issues = new List<PanelCladdingCheckIssue>();
+        var targets = new List<PanelCladdingMatchPanelSnapshot>(targetIds.Length);
+        foreach (Guid targetId in targetIds)
+        {
+            RhinoObject? targetObject = document.Objects.FindId(targetId);
+            if (targetObject?.Geometry is not Brep)
+            {
+                issues.Add(new PanelCladdingCheckIssue(targetId, PanelCladdingCheckDotService.NotFoundStage,
+                    $"PANEL_CLADDING_MATCH_TARGET_READ_FAILED: {targetId:D}: PANEL_CLADDING_BREP_NOT_FOUND"));
+                continue;
+            }
+            if (LivePanelCladdingCheckDots.NotEditable(targetObject, "PANEL_CLADDING_MATCH_TARGET_NOT_EDITABLE")
+                is { } notEditable)
+            {
+                issues.Add(notEditable);
+                continue;
+            }
+            OperationResponse<PanelCladdingMatchPanelSnapshot> target =
+                _repository.ReadMatchPanel(filePath, targetId);
+            if (!target.Success || target.Data is null)
+            {
+                issues.Add(new PanelCladdingCheckIssue(targetId, PanelCladdingCheckDotService.UnreadableStage,
+                    $"PANEL_CLADDING_MATCH_TARGET_READ_FAILED: {targetId:D}: {target.Message}"));
+                continue;
+            }
+            targets.Add(target.Data);
+        }
+
+        IReadOnlyList<PanelCladdingMatchTargetPlan> targetPlans = Array.Empty<PanelCladdingMatchTargetPlan>();
+        if (targets.Count > 0)
+        {
+            OperationResponse<PanelCladdingMatchPlan> planned = _planning.CreatePlan(source.Data, targets);
+            if (!planned.Success || planned.Data is null)
+            {
+                return OperationResponse<PanelCladdingMatchResult>.Fail(planned.Message);
+            }
+            targetPlans = planned.Data.Targets;
+            issues.AddRange(planned.Data.Issues);
+        }
+
+        var prepared = new List<PreparedTarget>(targetPlans.Count);
+        foreach (PanelCladdingMatchTargetPlan targetPlan in targetPlans)
         {
             RhinoObject? rhinoObject = document.Objects.FindId(targetPlan.ObjectId);
             if (rhinoObject?.Geometry is not Brep)
             {
-                return OperationResponse<PanelCladdingMatchResult>.Fail(
-                    $"PANEL_CLADDING_MATCH_TARGET_READ_FAILED: {targetPlan.ObjectId:D}: PANEL_CLADDING_BREP_NOT_FOUND");
+                issues.Add(new PanelCladdingCheckIssue(targetPlan.ObjectId, PanelCladdingCheckDotService.NotFoundStage,
+                    $"PANEL_CLADDING_MATCH_TARGET_READ_FAILED: {targetPlan.ObjectId:D}: PANEL_CLADDING_BREP_NOT_FOUND"));
+                continue;
             }
 
             ObjectAttributes original = rhinoObject.Attributes.Duplicate();
@@ -113,7 +139,6 @@ public sealed class LivePanelCladdingMatchService : ILivePanelCladdingMatchServi
                     return OperationResponse<PanelCladdingMatchResult>.Fail(
                         $"PANEL_CLADDING_MATCH_ATTRIBUTE_COMMIT_FAILED: {target.Object.Id:D}{rollback}");
                 }
-                modified.Add(target);
                 RhinoObject? committed = document.Objects.FindId(target.Object.Id);
                 OperationResponse verified = committed is null
                     ? OperationResponse.Fail("PANEL_CLADDING_MATCH_TARGET_MISSING_AFTER_COMMIT")
@@ -122,18 +147,39 @@ public sealed class LivePanelCladdingMatchService : ILivePanelCladdingMatchServi
                         target.Plan);
                 if (!verified.Success)
                 {
-                    bool rollbackSucceeded = RestoreOriginalAttributes(document, modified);
-                    string rollback = rollbackSucceeded ? string.Empty : ": ROLLBACK_FAILED";
-                    return OperationResponse<PanelCladdingMatchResult>.Fail(
-                        $"PANEL_CLADDING_MATCH_ATTRIBUTE_VERIFY_FAILED: {target.Object.Id:D}: {verified.Message}{rollback}");
+                    if (!RestoreOriginalAttributes(document, new[] { target }))
+                    {
+                        bool rollbackSucceeded = RestoreOriginalAttributes(document, modified);
+                        string rollback = rollbackSucceeded ? string.Empty : ": ROLLBACK_FAILED";
+                        return OperationResponse<PanelCladdingMatchResult>.Fail(
+                            $"PANEL_CLADDING_MATCH_ATTRIBUTE_VERIFY_FAILED: {target.Object.Id:D}: " +
+                            $"{verified.Message}: TARGET_RESTORE_FAILED{rollback}");
+                    }
+                    issues.Add(new PanelCladdingCheckIssue(target.Object.Id, "Write check",
+                        $"PANEL_CLADDING_MATCH_ATTRIBUTE_VERIFY_FAILED: {target.Object.Id:D}: {verified.Message}"));
+                    continue;
                 }
+                modified.Add(target);
+            }
+
+            IReadOnlyList<PanelCladdingCheckIssue> skipped = PanelCladdingCheckDotService.Merge(issues);
+            bool dotsChanged = false;
+            OperationResponse marked = LivePanelCladdingCheckDots.Mark(
+                document, _commandName, targetIds, skipped, ref dotsChanged);
+            if (!marked.Success)
+            {
+                bool rollbackSucceeded = RestoreOriginalAttributes(document, modified);
+                string rollback = rollbackSucceeded ? string.Empty : ": ROLLBACK_FAILED";
+                return OperationResponse<PanelCladdingMatchResult>.Fail($"{marked.Message}{rollback}");
             }
 
             document.Views.Redraw();
+            LivePanelCladdingCheckDots.SelectOnly(document, skipped.Select(issue => issue.PanelObjectId));
             return OperationResponse<PanelCladdingMatchResult>.Ok(new PanelCladdingMatchResult
             {
                 SourceObjectId = sourceObjectId,
-                UpdatedTargetIds = prepared.Select(target => target.Object.Id).ToArray()
+                UpdatedTargetIds = modified.Select(target => target.Object.Id).ToArray(),
+                Issues = skipped
             });
         }
         catch (Exception ex)

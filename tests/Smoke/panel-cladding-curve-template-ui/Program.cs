@@ -231,9 +231,12 @@ internal static class Program
         };
         OperationResponse<PanelCladdingCurveTemplatePlan> invalidBatch = planner.CreatePlan(
             [first, configured, invalid], PanelCladdingCurveTemplatePriority.Horizontal);
-        Require(!invalidBatch.Success && invalidBatch.Data is null &&
-                invalidBatch.Message.Contains("TRACK_COUNT_INVALID", StringComparison.Ordinal),
-            "An invalid unconfigured panel must fail the batch without exposing a partial plan.");
+        Require(invalidBatch.Success && invalidBatch.Data is not null &&
+                invalidBatch.Data.Panels.Select(panel => panel.ObjectId).SequenceEqual([first.ObjectId]) &&
+                invalidBatch.Data.SkippedPanelIds.SequenceEqual([configured.ObjectId, invalid.ObjectId]) &&
+                invalidBatch.Data.Issues.Single(issue => issue.PanelObjectId == invalid.ObjectId)
+                    .Detail.Contains("TRACK_COUNT_INVALID", StringComparison.Ordinal),
+            "An invalid unconfigured panel must be skipped while the rest of the batch is planned.");
         Require(!planner.CreatePlan([configured], (PanelCladdingCurveTemplatePriority)999).Success,
             "An all-configured selection bypassed invalid-priority validation.");
         Require(!planner.CreatePlan([new PanelCladdingCurveTemplatePanelSnapshot()],
