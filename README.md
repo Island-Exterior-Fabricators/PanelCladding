@@ -23,11 +23,11 @@ No MCP server, .NET SDK or administrator access is needed.
 | `PCsyncCrv` | Reads edited extrusion curves back into the panel's grid. |
 | `PCreport` | Checks the model's layers, panel attributes and managed geometry without changing anything. Click an issue to zoom to it; export to Excel. |
 | `PCweb` | Opens the saved model in [Wireframe Web](https://github.com/Island-Exterior-Fabricators/wireframe-web/releases), the team's read-only web viewer, if it is installed. |
-| `PCauto` | Opens a dialog that switches single auto attributes (width, height, dimension, area, weight) off or on for the active model; `UD_PLANE` always stays on. |
+| `PCauto` | Opens a dialog that switches single auto attributes (width, height, dimension, area, weight) off or on for the active model; the weight is off until switched on, and `UD_PLANE` always stays on. |
 
 The plug-in also works in the background:
 
-- **Panel auto attributes** - width, height, dimension, area, weight and the panel frame (`UD_PLANE`) stay current on every panel as panels are added, edited or moved; `PCauto` switches single values off for a model.
+- **Panel auto attributes** - width, height, dimension, area and the panel frame (`UD_PLANE`) stay current on every panel as panels are added, edited or moved; the weight is off by default, and `PCauto` switches single values off or on for a model.
 - **Naming-convention sync** - saving the project's main model, `<CODE> - Wireframe.3dm`, updates the code tables in `<CODE> - Naming Convention.xlsx` next to it.
 
 ## How to use

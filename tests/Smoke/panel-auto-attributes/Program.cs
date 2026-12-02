@@ -41,13 +41,29 @@ internal static class Program
                 PanelCladdingAutoAttributeSettings.AlwaysOnKeys.SequenceEqual(new[] { Plane }),
             "The five size, area and weight keys can be switched off; UD_PLANE cannot.");
 
-        foreach (string? text in new[] { null, "", " ", "UD_PLANE", "AUTO_panel; CW_1.01_PID" })
+        Require(PanelCladdingAutoAttributeSettings.DefaultOffKeys.SequenceEqual(new[] { Weight }),
+            "Only CW_6.02_UNIT_WEIGHT is off by default.");
+        foreach (string? text in new[] { null, "", " " })
         {
             var settings = PanelCladdingAutoAttributeSettings.Parse(text);
-            Require(settings.AllEnabled && settings.Serialize() == string.Empty &&
-                    PanelCladdingAutoAttributeService.Keys.All(settings.IsEnabled),
-                $"'{text}' leaves every auto attribute on.");
+            Require(!settings.AllEnabled && settings.DisabledKeys.SequenceEqual(new[] { Weight }) &&
+                    settings.Serialize() == Weight && !settings.IsEnabled(Weight) &&
+                    PanelCladdingAutoAttributeService.Keys.Where(key => key != Weight).All(settings.IsEnabled),
+                $"'{text}' means no saved choice: only the weight is off.");
         }
+        Require(PanelCladdingAutoAttributeSettings.Default.Serialize() == Weight,
+            "The default settings switch off only the weight.");
+
+        foreach (string text in new[] { "none", " NONE ", "UD_PLANE", "AUTO_panel; CW_1.01_PID" })
+        {
+            var settings = PanelCladdingAutoAttributeSettings.Parse(text);
+            Require(settings.AllEnabled && settings.Serialize() == "none" &&
+                    PanelCladdingAutoAttributeService.Keys.All(settings.IsEnabled),
+                $"'{text}' is a saved choice with every auto attribute on.");
+        }
+        Require(PanelCladdingAutoAttributeSettings.AllOn.Serialize() == "none" &&
+                PanelCladdingAutoAttributeSettings.Parse(PanelCladdingAutoAttributeSettings.AllOn.Serialize()).AllEnabled,
+            "Every key on is saved as 'none' so it does not fall back to the default.");
 
         var parsed = PanelCladdingAutoAttributeSettings.Parse(" cw_6.02_unit_weight ;UD_PLANE, CW_2.07_UNIT_AREA;Unknown ");
         Require(parsed.DisabledKeys.SequenceEqual(new[] { Area, Weight }) &&
@@ -63,7 +79,7 @@ internal static class Program
                 fromEnabled.Describe() == "off: CW_2.07_UNIT_AREA, CW_6.02_UNIT_WEIGHT" &&
                 PanelCladdingAutoAttributeSettings.AllOn.Describe() == "all auto attributes are on",
             "Keys left out of the enabled list are switched off.");
-        Console.WriteLine("[OK] PanelCladdingEditor.AutoAttributesOff lists switched-off keys; blank or unknown means all on; UD_PLANE stays on");
+        Console.WriteLine("[OK] PanelCladdingEditor.AutoAttributesOff lists switched-off keys; absent means only the weight is off; 'none' means all on; UD_PLANE stays on");
     }
 
     private static void VerifySettingsFilter()
@@ -111,6 +127,13 @@ internal static class Program
         dialog.KeyBoxes[Weight].IsChecked = true;
         dialog.KeyBoxes[Area].IsChecked = false;
         Require(dialog.Choice().Serialize() == Area, "Ticking weight and unticking area gives: " + dialog.Choice().Serialize());
+        dialog.KeyBoxes[Area].IsChecked = true;
+        Require(dialog.Choice().Serialize() == "none", "Ticking every box gives: " + dialog.Choice().Serialize());
+
+        var fresh = new AutoAttributesDialog(PanelCladdingAutoAttributeSettings.Parse(null));
+        Require(fresh.KeyBoxes[Weight].IsChecked == false &&
+                fresh.KeyBoxes.Where(item => item.Key != Weight).All(item => item.Value.IsChecked == true),
+            "A model without a saved choice opens with only the weight unticked.");
 
         string output = Path.Combine(RegressionPaths.Output("panel-auto-attributes"), "pcauto-dialog.png");
         var bitmap = new RenderTargetBitmap(460, height, 96d, 96d, PixelFormats.Pbgra32);
