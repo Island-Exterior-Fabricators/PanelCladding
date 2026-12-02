@@ -189,7 +189,7 @@ Managed objects are generated from panel attributes by PCbake and read back by P
   Each skipped panel gets one `TextDot` at its bounding-box centre on `Reference::Dots - PanelCladding` (layer red when created, `Reference` created if missing), text `check!`, secondary text `<command> skipped this panel and left it unchanged.` plus the step and a short reason, object name `<command> check`, and user text `PC_Check_Panel` (panel object id), `PC_Check_PID`, `PC_Check_Command`, `PC_Check_Stage`, `PC_Check_Detail` (full reason) and `PC_Check_Date` (`yyyy-MM-dd HH:mm:ss`, local time).
   The dots are written in the run's Undo record, skipped panels are left selected, and the command line lists each one.
   A run first deletes the dots its own command left on the panels it was given, so a fixed panel loses its dot on the next run of that command; dots of other commands stay.
-  PCbake also deletes its pre-1.4.5 dots (`PCbake_Panel`, layer `PCbake Issues`) on the panels it bakes.
+  PCbake also deletes its pre-1.4.6 dots (`PCbake_Panel`, layer `PCbake Issues`) on the panels it bakes.
   A PCmatch source that is also picked as a target is used as the source only.
   Failures that are not about one panel (no document, no selection, a missing PCcreate guide curve, an unreadable PCmatch source, the workbook, Undo, Rhino refusing a write, stale objects between PCsync read and commit) still fail or roll back the whole run.
   PCpid still stops on any problem panel, because its numbering is clustered over every panel in the panel-layer tree.

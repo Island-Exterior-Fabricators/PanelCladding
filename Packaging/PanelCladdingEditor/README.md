@@ -14,7 +14,7 @@ Cladding surfaces and extrusion curves are reconciled alike from the panel's cur
 Edits made directly on baked curves or surfaces are replaced, so run `PCsyncSrf` or `PCsyncCrv` first to keep them; one Undo restores the whole run.
 A panel with its own problem (no PID, locked or hidden, duplicate CID, a layout that cannot be generated, a layer name Rhino cannot create) does not stop the run: it is skipped, left unchanged and marked, while the other panels bake.
 A panel with its own problem does not stop a command: `PCcreate`, `PCclear`, `PCcrvTemplate`, `PCmatchSrf`, `PCmatchCrv`, `PCbake`, `PCsyncSrf` and `PCsyncCrv` skip it, leave it unchanged and process the other panels.
-Since 1.4.5 every skipped panel gets a `check!` text dot at its centre on layer `Reference::Dots - PanelCladding`; the dot's secondary text names the command, the problem and why the panel was skipped, and its attributes keep the panel id, PID, command, step, full reason and date.
+Since 1.4.6 every skipped panel gets a `check!` text dot at its centre on layer `Reference::Dots - PanelCladding`; the dot's secondary text names the command, the problem and why the panel was skipped, and its attributes keep the panel id, PID, command, step, full reason and date.
 Skipped panels are also listed on the command line and left selected.
 The next run of the same command on that panel removes its dot; dots of other commands stay until their own command runs again.
 Locked, hidden and worksession reference panels are skipped this way too.

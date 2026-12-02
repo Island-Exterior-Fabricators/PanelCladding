@@ -215,7 +215,7 @@ internal static class Program
             "A run replaces only its own command's dots on the panels it was given.");
         Require(PanelCladdingCheckDotService.IsLegacyBakeDotOf("PCbake", panelA.ToString("D"), panels) &&
                 !PanelCladdingCheckDotService.IsLegacyBakeDotOf("PCclear", panelA.ToString("D"), panels),
-            "PCbake also removes its pre-1.4.5 dots from the panels it bakes.");
+            "PCbake also removes its pre-1.4.6 dots from the panels it bakes.");
 
         var planning = new PanelCladdingCurveTemplatePlanningService(new PanelCladdingKeyService());
         var plan = planning.CreatePlan(
