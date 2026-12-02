@@ -57,7 +57,7 @@ public sealed class LivePanelCladdingUpdateService : ILivePanelCladdingUpdateSer
                 "PANEL_CLADDING_UPDATE_PANEL_SELECTION_REQUIRED");
         }
 
-        var issues = new List<PanelCladdingBakeIssue>();
+        var issues = new List<PanelCladdingCheckIssue>();
         IReadOnlyList<PanelCladdingUpdateSource> sources = ReadPanelSources(document, sourcePanelIds, issues);
         return Apply(document, filePath, sourcePanelIds, sources, scope, issues);
     }
@@ -68,12 +68,12 @@ public sealed class LivePanelCladdingUpdateService : ILivePanelCladdingUpdateSer
         IReadOnlyList<Guid> sourcePanelIds,
         IReadOnlyList<Guid> candidatePanelIds,
         PanelCladdingBakeScope scope,
-        List<PanelCladdingBakeIssue> issues,
+        List<PanelCladdingCheckIssue> issues,
         Func<Guid, bool> restoreSource,
         ref bool documentMutationOccurred)
     {
         IReadOnlyList<PanelCladdingUpdateSource> sources = ReadPanelSources(
-            document, sourcePanelIds, new List<PanelCladdingBakeIssue>());
+            document, sourcePanelIds, new List<PanelCladdingCheckIssue>());
         PanelCladdingUpdateSelection selection = PanelCladdingUpdateSelectionService.CreatePlan(sources);
         var candidates = candidatePanelIds.ToHashSet();
         PanelCladdingUpdateSource[] processable = selection.ProcessableSources
@@ -84,9 +84,9 @@ public sealed class LivePanelCladdingUpdateService : ILivePanelCladdingUpdateSer
             PanelCladdingDuplicateCidGroup? group = selection.DuplicateCidGroups
                 .FirstOrDefault(item => item.PanelObjectIds.Contains(lost));
             issues.Add(group is null
-                ? new PanelCladdingBakeIssue(lost, PanelCladdingBakeIssueService.MissingPanelStage,
+                ? new PanelCladdingCheckIssue(lost, PanelCladdingBakeIssueService.MissingPanelStage,
                     $"PANEL_CLADDING_UPDATE_PANEL_BREP_NOT_FOUND: {lost:D}")
-                : new PanelCladdingBakeIssue(lost, PanelCladdingBakeIssueService.DuplicateCidStage, group.Cid));
+                : new PanelCladdingCheckIssue(lost, PanelCladdingBakeIssueService.DuplicateCidStage, group.Cid));
             RestoreOrThrow(restoreSource, lost);
         }
 
@@ -97,7 +97,7 @@ public sealed class LivePanelCladdingUpdateService : ILivePanelCladdingUpdateSer
             var baked = new List<PanelCladdingUpdateSource>();
             foreach (PanelCladdingUpdateSource source in processable)
             {
-                PanelCladdingBakeIssue? issue = PreparePanelDependencies(
+                PanelCladdingCheckIssue? issue = PreparePanelDependencies(
                     document, filePath, source, generator, scope, prepared);
                 if (issue is not null)
                 {
@@ -144,7 +144,7 @@ public sealed class LivePanelCladdingUpdateService : ILivePanelCladdingUpdateSer
     private static IReadOnlyList<PanelCladdingUpdateSource> ReadPanelSources(
         RhinoDoc document,
         IReadOnlyList<Guid> panelObjectIds,
-        List<PanelCladdingBakeIssue> issues)
+        List<PanelCladdingCheckIssue> issues)
     {
         var sources = new List<PanelCladdingUpdateSource>(panelObjectIds.Count);
         foreach (Guid objectId in panelObjectIds)
@@ -152,7 +152,7 @@ public sealed class LivePanelCladdingUpdateService : ILivePanelCladdingUpdateSer
             RhinoObject? rhinoObject = document.Objects.FindId(objectId);
             if (rhinoObject?.Geometry is not Brep)
             {
-                issues.Add(new PanelCladdingBakeIssue(objectId, PanelCladdingBakeIssueService.MissingPanelStage,
+                issues.Add(new PanelCladdingCheckIssue(objectId, PanelCladdingBakeIssueService.MissingPanelStage,
                     $"PANEL_CLADDING_UPDATE_PANEL_BREP_NOT_FOUND: {objectId:D}"));
                 continue;
             }
@@ -161,13 +161,13 @@ public sealed class LivePanelCladdingUpdateService : ILivePanelCladdingUpdateSer
                 PanelCladdingSpawnPlanningService.PanelIdUserTextKey).Trim();
             if (panelId.Length == 0)
             {
-                issues.Add(new PanelCladdingBakeIssue(objectId, PanelCladdingBakeIssueService.PidStage,
+                issues.Add(new PanelCladdingCheckIssue(objectId, PanelCladdingBakeIssueService.PidStage,
                     $"PANEL_CLADDING_UPDATE_PID_REQUIRED: {objectId:D}"));
                 continue;
             }
             if (rhinoObject.IsReference || rhinoObject.IsLocked || rhinoObject.IsHidden)
             {
-                issues.Add(new PanelCladdingBakeIssue(objectId, PanelCladdingBakeIssueService.NotEditableStage,
+                issues.Add(new PanelCladdingCheckIssue(objectId, PanelCladdingBakeIssueService.NotEditableStage,
                     $"PANEL_CLADDING_UPDATE_SOURCE_NOT_EDITABLE: {objectId:D}"));
             }
             sources.Add(new PanelCladdingUpdateSource(objectId, panelId,
@@ -176,7 +176,7 @@ public sealed class LivePanelCladdingUpdateService : ILivePanelCladdingUpdateSer
         return sources;
     }
 
-    private static PanelCladdingBakeIssue? PreparePanelDependencies(
+    private static PanelCladdingCheckIssue? PreparePanelDependencies(
         RhinoDoc document,
         string filePath,
         PanelCladdingUpdateSource source,
@@ -185,7 +185,7 @@ public sealed class LivePanelCladdingUpdateService : ILivePanelCladdingUpdateSer
         List<PreparedDependency> prepared)
     {
         var panel = new List<PreparedDependency>();
-        PanelCladdingBakeIssue? issue = null;
+        PanelCladdingCheckIssue? issue = null;
         try
         {
             if (PanelCladdingDependencyReconciliationService.Includes(scope, PanelCladdingDependencyKind.Surface))
@@ -199,7 +199,7 @@ public sealed class LivePanelCladdingUpdateService : ILivePanelCladdingUpdateSer
                         allowEmptySurfacePlan: true);
                 if (!surfaces.Success || surfaces.Data is null)
                 {
-                    return issue = new PanelCladdingBakeIssue(
+                    return issue = new PanelCladdingCheckIssue(
                         source.ObjectId, PanelCladdingBakeIssueService.SurfaceStage, surfaces.Message);
                 }
                 panel.AddRange(surfaces.Data.Regions.Select(region =>
@@ -216,7 +216,7 @@ public sealed class LivePanelCladdingUpdateService : ILivePanelCladdingUpdateSer
                         PanelCladdingObjectScope.Curves);
                 if (!curves.Success || curves.Data is null)
                 {
-                    return issue = new PanelCladdingBakeIssue(
+                    return issue = new PanelCladdingCheckIssue(
                         source.ObjectId, PanelCladdingBakeIssueService.CurveStage, curves.Message);
                 }
                 panel.AddRange(curves.Data.Curves.Select(curve =>
@@ -231,7 +231,7 @@ public sealed class LivePanelCladdingUpdateService : ILivePanelCladdingUpdateSer
                 string layerPath = dependency.SurfacePlan?.LayerPath ?? dependency.CurvePlan?.LayerPath ?? string.Empty;
                 if (!IsCreatableLayerPath(document, layerPath))
                 {
-                    return issue = new PanelCladdingBakeIssue(source.ObjectId, stage,
+                    return issue = new PanelCladdingCheckIssue(source.ObjectId, stage,
                         $"PANEL_CLADDING_LAYER_NAME_INVALID: {layerPath}");
                 }
             }
@@ -242,7 +242,7 @@ public sealed class LivePanelCladdingUpdateService : ILivePanelCladdingUpdateSer
                 .FirstOrDefault();
             if (duplicate is not null)
             {
-                return issue = new PanelCladdingBakeIssue(source.ObjectId,
+                return issue = new PanelCladdingCheckIssue(source.ObjectId,
                     duplicate.Expected.Kind == PanelCladdingDependencyKind.Surface
                         ? PanelCladdingBakeIssueService.SurfaceStage
                         : PanelCladdingBakeIssueService.CurveStage,
@@ -252,7 +252,7 @@ public sealed class LivePanelCladdingUpdateService : ILivePanelCladdingUpdateSer
         }
         catch (Exception ex)
         {
-            return issue = new PanelCladdingBakeIssue(source.ObjectId,
+            return issue = new PanelCladdingCheckIssue(source.ObjectId,
                 PanelCladdingDependencyReconciliationService.Includes(scope, PanelCladdingDependencyKind.Surface)
                     ? PanelCladdingBakeIssueService.SurfaceStage
                     : PanelCladdingBakeIssueService.CurveStage,
@@ -355,13 +355,13 @@ public sealed class LivePanelCladdingUpdateService : ILivePanelCladdingUpdateSer
         IReadOnlyList<Guid> sourcePanelIds,
         IReadOnlyList<PanelCladdingUpdateSource> sources,
         PanelCladdingBakeScope scope,
-        List<PanelCladdingBakeIssue> issues)
+        List<PanelCladdingCheckIssue> issues)
     {
         var selection = PanelCladdingUpdateSelectionService.CreatePlan(sources);
         foreach (PanelCladdingDuplicateCidGroup group in selection.DuplicateCidGroups)
         {
             issues.AddRange(group.PanelObjectIds.Select(id =>
-                new PanelCladdingBakeIssue(id, PanelCladdingBakeIssueService.DuplicateCidStage, group.Cid)));
+                new PanelCladdingCheckIssue(id, PanelCladdingBakeIssueService.DuplicateCidStage, group.Cid)));
         }
         var pointOrder = new Dictionary<Guid, LivePanelCladdingPointOrderService.PreparedGeometry>();
         try
@@ -383,7 +383,7 @@ public sealed class LivePanelCladdingUpdateService : ILivePanelCladdingUpdateSer
                 }
                 if (!prepared.Success || prepared.Data is null)
                 {
-                    issues.Add(new PanelCladdingBakeIssue(
+                    issues.Add(new PanelCladdingCheckIssue(
                         source.ObjectId, PanelCladdingBakeIssueService.PointOrderStage, prepared.Message));
                     continue;
                 }
@@ -409,7 +409,7 @@ public sealed class LivePanelCladdingUpdateService : ILivePanelCladdingUpdateSer
         IReadOnlyList<Guid> candidatePanelIds,
         PanelCladdingBakeScope scope,
         IReadOnlyDictionary<Guid, LivePanelCladdingPointOrderService.PreparedGeometry> pointOrder,
-        List<PanelCladdingBakeIssue> issues)
+        List<PanelCladdingCheckIssue> issues)
     {
         var panelCidChanges = LivePanelCladdingCidService.Prepare(document, candidatePanelIds);
         if (!panelCidChanges.Success || panelCidChanges.Data is null)
@@ -467,8 +467,8 @@ public sealed class LivePanelCladdingUpdateService : ILivePanelCladdingUpdateSer
                     .Where(p => p.Value.SkipReason.Length > 0 && !restoredPanels.Contains(p.Key))
                     .Select(p => $"Panel {p.Key}: {p.Value.SkipReason}").ToArray();
                 result.Issues = PanelCladdingBakeIssueService.Merge(issues);
-                OperationResponse marked = LivePanelCladdingBakeIssueDots.Mark(
-                    document, sourcePanelIds, result.Issues, ref documentMutationOccurred);
+                OperationResponse marked = LivePanelCladdingCheckDots.Mark(
+                    document, "PCbake", sourcePanelIds, result.Issues, ref documentMutationOccurred);
                 if (!marked.Success)
                 {
                     outcome = OperationResponse<PanelCladdingUpdateResult>.Fail(marked.Message);

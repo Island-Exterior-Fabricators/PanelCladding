@@ -6,6 +6,8 @@ namespace PanelCladdingEditor.Application.Services.PanelCladding;
 
 public sealed class PanelCladdingCurveMatchPlanningService : IPanelCladdingMatchPlanningService
 {
+    public const string LayoutMismatchStage = "H/V count differs from the source";
+
     private readonly PanelCladdingKeyService _keys;
     private readonly PanelFrameAssignmentService _assignments = new();
 
@@ -68,21 +70,24 @@ public sealed class PanelCladdingCurveMatchPlanningService : IPanelCladdingMatch
         }
 
         var targetPlans = new List<PanelCladdingMatchTargetPlan>(distinctTargets.Length);
+        var issues = new List<PanelCladdingCheckIssue>();
         foreach (PanelCladdingMatchPanelSnapshot target in distinctTargets)
         {
             OperationResponse<PanelCladdingKeySet> targetLayout = Parse(target, "TARGET");
             if (!targetLayout.Success || targetLayout.Data is null)
             {
-                return OperationResponse<PanelCladdingMatchPlan>.Fail(
-                    $"{targetLayout.Message}: {target.ObjectId:D}");
+                issues.Add(new PanelCladdingCheckIssue(target.ObjectId, PanelCladdingCheckDotService.UnreadableStage,
+                    $"{targetLayout.Message}: {target.ObjectId:D}"));
+                continue;
             }
             if (sourceLayout.Data.HorizontalOffsets.Count != targetLayout.Data.HorizontalOffsets.Count ||
                 sourceLayout.Data.VerticalOffsets.Count != targetLayout.Data.VerticalOffsets.Count)
             {
-                return OperationResponse<PanelCladdingMatchPlan>.Fail(
+                issues.Add(new PanelCladdingCheckIssue(target.ObjectId, LayoutMismatchStage,
                     $"PANEL_CLADDING_CURVE_MATCH_LAYOUT_MISMATCH: {target.ObjectId:D}: " +
                     $"source={sourceLayout.Data.HorizontalOffsets.Count}H/{sourceLayout.Data.VerticalOffsets.Count}V, " +
-                    $"target={targetLayout.Data.HorizontalOffsets.Count}H/{targetLayout.Data.VerticalOffsets.Count}V");
+                    $"target={targetLayout.Data.HorizontalOffsets.Count}H/{targetLayout.Data.VerticalOffsets.Count}V"));
+                continue;
             }
 
             var writes = new Dictionary<string, string>(sourceMasks.Data, StringComparer.OrdinalIgnoreCase);
@@ -120,7 +125,8 @@ public sealed class PanelCladdingCurveMatchPlanningService : IPanelCladdingMatch
         return OperationResponse<PanelCladdingMatchPlan>.Ok(new PanelCladdingMatchPlan
         {
             SourceObjectId = source.ObjectId,
-            Targets = targetPlans
+            Targets = targetPlans,
+            Issues = issues
         });
     }
 

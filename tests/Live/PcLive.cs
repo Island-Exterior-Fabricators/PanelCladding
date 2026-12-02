@@ -350,8 +350,11 @@ public static class PcLive
                 SurfaceState(ManagedSurfaces(doc, c)) == surfacesCBefore, history);
             var dots = IssueDots(doc, c);
             ctx.Check("2.10 one dot marks the failing panel", dots.Count == 1 && IssueDots(doc, a).Count == 0 &&
-                ((Rhino.Geometry.TextDot)dots[0].Geometry).Text.StartsWith("PCbake: No PID") &&
-                LayerPath(doc, dots[0]) == "PCbake Issues", new { dots = dots.Count });
+                ((Rhino.Geometry.TextDot)dots[0].Geometry).Text == "check!" &&
+                ((Rhino.Geometry.TextDot)dots[0].Geometry).SecondaryText.Contains("No PID") &&
+                dots[0].Attributes.GetUserString("PC_Check_Command") == "PCbake" &&
+                dots[0].Attributes.GetUserString("PC_Check_Date")?.Length == 19 &&
+                LayerPath(doc, dots[0]) == "Reference::Dots - PanelCladding", new { dots = dots.Count });
             ctx.Check("2.10 only the failing panel stays selected", IsSelected(doc, c) && !IsSelected(doc, a), null);
             WriteValues(doc, c, new Dictionary<string, string> { [PidKey] = pid });
             SelectOnly(doc, c);
@@ -370,7 +373,7 @@ public static class PcLive
                 NormalObjects = true, LockedObjects = true, HiddenObjects = true,
                 ObjectTypeFilter = Rhino.DocObjects.ObjectType.TextDot
             })
-            .Where(dot => string.Equals((dot.Attributes.GetUserString("PCbake_Panel") ?? string.Empty).Trim(),
+            .Where(dot => string.Equals((dot.Attributes.GetUserString("PC_Check_Panel") ?? string.Empty).Trim(),
                 panelId.ToString("D"), StringComparison.OrdinalIgnoreCase))
             .ToList();
 

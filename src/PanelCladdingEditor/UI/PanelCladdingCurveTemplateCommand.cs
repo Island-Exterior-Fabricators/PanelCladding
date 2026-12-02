@@ -69,11 +69,7 @@ public sealed class PanelCladdingCurveTemplateCommand : RhinoCommand
             $"PCcrvTemplate applied {label} to {response.Data.UpdatedPanelIds.Count} of " +
             $"{response.Data.SelectedPanelIds.Count} selected panel(s), producing " +
             $"{response.Data.MergeRunCount} merge run(s).");
-        if (response.Data.SkippedPanelIds.Count > 0)
-        {
-            RhinoApp.WriteLine(
-                $"Skipped {response.Data.SkippedPanelIds.Count} already-configured panel(s).");
-        }
+        PanelCladdingCheckReport.Write(response.Data.Issues);
         return Result.Success;
     }
 

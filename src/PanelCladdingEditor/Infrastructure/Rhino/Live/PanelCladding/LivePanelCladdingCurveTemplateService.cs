@@ -13,6 +13,9 @@ namespace PanelCladdingEditor.Infrastructure.Rhino.Live.PanelCladding;
 
 public sealed class LivePanelCladdingCurveTemplateService : ILivePanelCladdingCurveTemplateService
 {
+    public const string CommandName = "PCcrvTemplate";
+    private const string FrameAssignmentStage = "Frame assignments";
+
     private readonly ILivePanelCladdingRepository _repository;
     private readonly PanelCladdingCurveTemplatePlanningService _planning;
 
@@ -39,14 +42,36 @@ public sealed class LivePanelCladdingCurveTemplateService : ILivePanelCladdingCu
                 "PANEL_CLADDING_CURVE_TEMPLATE_SELECTION_REQUIRED");
         }
 
+        OperationResponse<RhinoDoc> resolved = ResolveDocument(filePath);
+        if (!resolved.Success || resolved.Data is null)
+        {
+            return OperationResponse<PanelCladdingCurveTemplateResult>.Fail(resolved.Message);
+        }
+        RhinoDoc document = resolved.Data;
+
+        var issues = new List<PanelCladdingCheckIssue>();
         var snapshots = new List<PanelCladdingCurveTemplatePanelSnapshot>(selectedIds.Length);
         foreach (Guid objectId in selectedIds)
         {
+            RhinoObject? panelObject = document.Objects.FindId(objectId);
+            if (panelObject?.Geometry is not Brep)
+            {
+                issues.Add(new PanelCladdingCheckIssue(objectId, PanelCladdingCheckDotService.NotFoundStage,
+                    $"PANEL_CLADDING_CURVE_TEMPLATE_BREP_NOT_FOUND: {objectId:D}"));
+                continue;
+            }
+            if (LivePanelCladdingCheckDots.NotEditable(panelObject, "PANEL_CLADDING_CURVE_TEMPLATE_PANEL_NOT_EDITABLE")
+                is { } notEditable)
+            {
+                issues.Add(notEditable);
+                continue;
+            }
             OperationResponse<PanelCladdingLayout> layout = _repository.ReadLayout(filePath, objectId);
             if (!layout.Success || layout.Data is null)
             {
-                return OperationResponse<PanelCladdingCurveTemplateResult>.Fail(
-                    $"PANEL_CLADDING_CURVE_TEMPLATE_PANEL_INVALID: {objectId:D}: {layout.Message}");
+                issues.Add(new PanelCladdingCheckIssue(objectId, PanelCladdingCheckDotService.UnreadableStage,
+                    $"PANEL_CLADDING_CURVE_TEMPLATE_PANEL_INVALID: {objectId:D}: {layout.Message}"));
+                continue;
             }
             snapshots.Add(new PanelCladdingCurveTemplatePanelSnapshot
             {
@@ -64,20 +89,20 @@ public sealed class LivePanelCladdingCurveTemplateService : ILivePanelCladdingCu
             });
         }
 
-        OperationResponse<PanelCladdingCurveTemplatePlan> planned = _planning.CreatePlan(snapshots, priority);
-        if (!planned.Success || planned.Data is null)
+        PanelCladdingCurveTemplatePlan plan = new() { Priority = priority };
+        if (snapshots.Count > 0)
         {
-            return OperationResponse<PanelCladdingCurveTemplateResult>.Fail(planned.Message);
+            OperationResponse<PanelCladdingCurveTemplatePlan> planned = _planning.CreatePlan(snapshots, priority);
+            if (!planned.Success || planned.Data is null)
+            {
+                return OperationResponse<PanelCladdingCurveTemplateResult>.Fail(planned.Message);
+            }
+            plan = planned.Data;
+            issues.AddRange(plan.Issues);
         }
 
-        OperationResponse<RhinoDoc> resolved = ResolveDocument(filePath);
-        if (!resolved.Success || resolved.Data is null)
-        {
-            return OperationResponse<PanelCladdingCurveTemplateResult>.Fail(resolved.Message);
-        }
-        RhinoDoc document = resolved.Data;
-        var prepared = new List<PreparedPanelMutation>(planned.Data.Panels.Count);
-        foreach (PanelCladdingCurveTemplatePanelPlan panelPlan in planned.Data.Panels)
+        var prepared = new List<PreparedPanelMutation>(plan.Panels.Count);
+        foreach (PanelCladdingCurveTemplatePanelPlan panelPlan in plan.Panels)
         {
             if (string.IsNullOrWhiteSpace(panelPlan.MergeMask))
             {
@@ -86,8 +111,9 @@ public sealed class LivePanelCladdingCurveTemplateService : ILivePanelCladdingCu
             RhinoObject? panelObject = document.Objects.FindId(panelPlan.ObjectId);
             if (panelObject?.Geometry is not Brep)
             {
-                return OperationResponse<PanelCladdingCurveTemplateResult>.Fail(
-                    $"PANEL_CLADDING_CURVE_TEMPLATE_BREP_NOT_FOUND: {panelPlan.ObjectId:D}");
+                issues.Add(new PanelCladdingCheckIssue(panelPlan.ObjectId, PanelCladdingCheckDotService.NotFoundStage,
+                    $"PANEL_CLADDING_CURVE_TEMPLATE_BREP_NOT_FOUND: {panelPlan.ObjectId:D}"));
+                continue;
             }
 
             ObjectAttributes original = panelObject.Attributes.Duplicate();
@@ -103,13 +129,15 @@ public sealed class LivePanelCladdingCurveTemplateService : ILivePanelCladdingCu
                 ReadUserText(original), snapshot.HorizontalTrackCount, snapshot.VerticalTrackCount, proposedTopology);
             if (!assignments.Success || assignments.Data is null)
             {
-                return OperationResponse<PanelCladdingCurveTemplateResult>.Fail(assignments.Message);
+                issues.Add(new PanelCladdingCheckIssue(panelPlan.ObjectId, FrameAssignmentStage, assignments.Message));
+                continue;
             }
             OperationResponse<string> frameType = new PanelFrameAssignmentService().Encode(
                 assignments.Data, snapshot.HorizontalTrackCount, snapshot.VerticalTrackCount, proposedTopology);
             if (!frameType.Success || frameType.Data is null)
             {
-                return OperationResponse<PanelCladdingCurveTemplateResult>.Fail(frameType.Message);
+                issues.Add(new PanelCladdingCheckIssue(panelPlan.ObjectId, FrameAssignmentStage, frameType.Message));
+                continue;
             }
             foreach (string key in ReadUserText(original).Keys.Where(key =>
                          PanelCladdingKeyService.IsRetiredFrameKey(key) ||
@@ -136,11 +164,7 @@ public sealed class LivePanelCladdingCurveTemplateService : ILivePanelCladdingCu
             prepared.Add(new PreparedPanelMutation(panelObject, original, proposed));
         }
 
-        if (prepared.Count == 0)
-        {
-            return Success(planned.Data, selectedIds, Array.Empty<Guid>());
-        }
-
+        IReadOnlyList<PanelCladdingCheckIssue> skipped = PanelCladdingCheckDotService.Merge(issues);
         uint undoRecord = document.BeginUndoRecord("Apply Panel Curve Template");
         var modified = new List<PreparedPanelMutation>(prepared.Count);
         try
@@ -157,8 +181,18 @@ public sealed class LivePanelCladdingCurveTemplateService : ILivePanelCladdingCu
                 }
                 modified.Add(mutation);
             }
+            bool dotsChanged = false;
+            OperationResponse marked = LivePanelCladdingCheckDots.Mark(
+                document, CommandName, selectedIds, skipped, ref dotsChanged);
+            if (!marked.Success)
+            {
+                bool rollbackSucceeded = RestoreCommitted(document, modified);
+                string rollback = rollbackSucceeded ? string.Empty : ": ROLLBACK_FAILED";
+                return OperationResponse<PanelCladdingCurveTemplateResult>.Fail($"{marked.Message}{rollback}");
+            }
             document.Views.Redraw();
-            return Success(planned.Data, selectedIds, modified.Select(item => item.Object.Id).ToArray());
+            LivePanelCladdingCheckDots.SelectOnly(document, skipped.Select(issue => issue.PanelObjectId));
+            return Success(plan, selectedIds, modified.Select(item => item.Object.Id).ToArray(), skipped);
         }
         catch (Exception exception)
         {
@@ -179,15 +213,21 @@ public sealed class LivePanelCladdingCurveTemplateService : ILivePanelCladdingCu
     private static OperationResponse<PanelCladdingCurveTemplateResult> Success(
         PanelCladdingCurveTemplatePlan plan,
         IReadOnlyList<Guid> selectedIds,
-        IReadOnlyList<Guid> updatedIds) =>
-        OperationResponse<PanelCladdingCurveTemplateResult>.Ok(new PanelCladdingCurveTemplateResult
+        IReadOnlyList<Guid> updatedIds,
+        IReadOnlyList<PanelCladdingCheckIssue> skipped)
+    {
+        var skippedIds = skipped.Select(issue => issue.PanelObjectId).ToHashSet();
+        return OperationResponse<PanelCladdingCurveTemplateResult>.Ok(new PanelCladdingCurveTemplateResult
         {
             Priority = plan.Priority,
             SelectedPanelIds = selectedIds,
             UpdatedPanelIds = updatedIds,
-            SkippedPanelIds = plan.SkippedPanelIds,
-            MergeRunCount = plan.Panels.Sum(panel => panel.MergeRuns.Count)
+            SkippedPanelIds = selectedIds.Where(skippedIds.Contains).ToArray(),
+            Issues = skipped,
+            MergeRunCount = plan.Panels.Where(panel => !skippedIds.Contains(panel.ObjectId))
+                .Sum(panel => panel.MergeRuns.Count)
         });
+    }
 
     private static void DeleteUserTextCaseInsensitive(ObjectAttributes attributes, string requestedKey)
     {

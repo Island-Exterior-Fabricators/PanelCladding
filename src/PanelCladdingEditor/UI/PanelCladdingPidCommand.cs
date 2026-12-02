@@ -34,7 +34,7 @@ public sealed class PanelCladdingPidCommand : RhinoCommand
         while (true)
         {
             using var input = new GetString();
-            input.SetCommandPrompt("Enter the three-letter project code");
+            input.SetCommandPrompt("Enter the three-character project code");
             if (hasDefault) input.SetDefaultString(fileProject);
             input.AcceptNothing(hasDefault);
             GetResult entered = input.Get();
@@ -42,7 +42,7 @@ public sealed class PanelCladdingPidCommand : RhinoCommand
             else if (entered != GetResult.String) return input.CommandResult();
             else project = input.StringResult().Trim().ToUpperInvariant();
             if (PanelCladdingPidPlanningService.IsProjectCode(project)) break;
-            RhinoApp.WriteLine("The project code must contain exactly three letters, for example ABC.");
+            RhinoApp.WriteLine("The project code must contain exactly three letters or digits, for example ABC or AB3.");
         }
         ILivePanelCladdingPidService service = new LivePanelCladdingPidService();
         var context = service.GetPanelObjectIds(doc.RuntimeSerialNumber);

@@ -659,7 +659,7 @@ The run stays one Undo record, dots included.
 The user asked that a problem panel be left with a dot explaining the problem while the other panels bake normally.
 Duplicate-CID panels were already skipped and `PCcrvTemplate` and `PCsyncSrf`/`PCsyncCrv` already skip problem panels; a dot shows where each skipped panel is and why.
 
-**Status:** current
+**Status:** current; the dot layer, text and keys superseded on 2026-12-02 by "Every PC command skips a problem panel and marks it with a check! dot"
 
 ### 2026-11-27 — One check command, run the same way locally, in CI and by Super Agent
 
@@ -809,5 +809,36 @@ Telling new models from existing ones would need a mark written when a document 
 Versions 1.4.3 and 1.4.4 ignore the unknown token `none` and read it as every key on, so a saved choice means the same in every version that has `PCauto`.
 
 **Other options:** Turning the weight off only in new documents; a second document string listing the keys switched on; storing an empty string for every key on, which the parser cannot tell apart from no saved choice.
+
+**Status:** current
+
+### 2026-12-02 — Project codes are three letters or digits
+
+**Chosen:** PCpid accepts a project code of exactly three ASCII letters or digits, such as `ABC` or `AB3`, and writes it in upper case (`PanelCladdingPidPlanningService.IsProjectCode`).
+Spaces, separators and non-ASCII characters are still rejected, because the code is joined into the PID with the ID separator.
+
+**Why:** Project codes can contain digits (fictional example `AB3`), and the file-name project code already keeps letters and digits, so PCpid rejected the default it offered for those models.
+The rule is three characters, not three letters; the 2026-11-04 entry on fictional codes still holds for examples and tests.
+
+**Other options:** Allowing any length; allowing any Unicode letter or digit.
+
+**Status:** current
+
+### 2026-12-02 — Every PC command skips a problem panel and marks it with a check! dot
+
+**Chosen:** `PCcreate`, `PCclear`, `PCcrvTemplate`, `PCmatchSrf`, `PCmatchCrv`, `PCsyncSrf`, `PCsyncCrv` and `PCbake` skip a panel whose problem is its own, leave it unchanged and process the other panels.
+Every skipped panel gets one text dot at its bounding-box centre on `Reference::Dots - PanelCladding`, with the text `check!`; the secondary text names the command, the step and the reason, and the dot's user text keeps the panel id, PID, command, step, full reason and date (`PC_Check_*`).
+A run deletes only the dots its own command left on the panels it was given, so a dot stays until the command that found the problem runs on that panel again.
+Locked, hidden and worksession reference panels are skipped before planning, because Rhino refuses their writes and that refusal still rolls back a whole run.
+`PCcrvTemplate` panels that already have merge runs are skipped with a dot too, and a `PCmatch` source that is also picked as a target is used as the source only.
+`PCbake` moved from its own `PCbake Issues` dots to these and deletes its old dots on the panels it bakes; the old layer is left in place.
+`PCpid` is unchanged: it still stops on any problem panel.
+
+**Why:** The owner asked that no command stop or skip a whole batch because of one panel, and that every skipped panel be marked the same way, with the reason on the dot.
+An audit found that `PCcrvTemplate`, `PCmatchSrf`/`PCmatchCrv` and the write stage of `PCsyncSrf`/`PCsyncCrv` still failed a whole run on one bad panel, although the 2026-11-25 entry described `PCcrvTemplate` and `PCsync` as already skipping problem panels.
+Keeping a dot until its own command runs again means a passing `PCsyncSrf` does not hide a problem only `PCbake` found.
+`PCpid` numbers levels, bays and elevations by clustering every panel in the panel-layer tree, so leaving one panel out could renumber the others; how it should skip panels needs its own decision.
+
+**Other options:** Any command deleting every check dot on the panels it was given; leaving dots until the user deletes them; keeping the `PCbake Issues` layer for PCbake only; marking only problem panels and not already-configured `PCcrvTemplate` panels.
 
 **Status:** current

@@ -13,6 +13,8 @@ namespace PanelCladdingEditor.Infrastructure.Rhino.Live.PanelCladding;
 
 public sealed class LivePanelCladdingClearService : ILivePanelCladdingClearService
 {
+    public const string CommandName = "PCclear";
+
     private readonly PanelCladdingClearPlanningService _planning;
 
     public LivePanelCladdingClearService(PanelCladdingClearPlanningService planning)
@@ -41,6 +43,7 @@ public sealed class LivePanelCladdingClearService : ILivePanelCladdingClearServi
         }
         RhinoDoc document = resolved.Data;
 
+        var issues = new List<PanelCladdingCheckIssue>();
         var objects = new List<RhinoObject>(selectedIds.Length);
         var snapshots = new List<PanelCladdingClearPanelSnapshot>(selectedIds.Length);
         foreach (Guid objectId in selectedIds)
@@ -48,8 +51,15 @@ public sealed class LivePanelCladdingClearService : ILivePanelCladdingClearServi
             RhinoObject? rhinoObject = document.Objects.FindId(objectId);
             if (rhinoObject?.Geometry is not Brep)
             {
-                return OperationResponse<PanelCladdingClearResult>.Fail(
-                    $"PANEL_CLADDING_CLEAR_BREP_NOT_FOUND: {objectId:D}");
+                issues.Add(new PanelCladdingCheckIssue(objectId, PanelCladdingCheckDotService.NotFoundStage,
+                    $"PANEL_CLADDING_CLEAR_BREP_NOT_FOUND: {objectId:D}"));
+                continue;
+            }
+            if (LivePanelCladdingCheckDots.NotEditable(rhinoObject, "PANEL_CLADDING_CLEAR_PANEL_NOT_EDITABLE")
+                is { } notEditable)
+            {
+                issues.Add(notEditable);
+                continue;
             }
 
             objects.Add(rhinoObject);
@@ -60,15 +70,20 @@ public sealed class LivePanelCladdingClearService : ILivePanelCladdingClearServi
             });
         }
 
-        OperationResponse<PanelCladdingClearPlan> planned = _planning.CreatePlan(snapshots);
-        if (!planned.Success || planned.Data is null)
+        PanelCladdingClearPlan plan = new();
+        if (snapshots.Count > 0)
         {
-            return OperationResponse<PanelCladdingClearResult>.Fail(planned.Message);
+            OperationResponse<PanelCladdingClearPlan> planned = _planning.CreatePlan(snapshots);
+            if (!planned.Success || planned.Data is null)
+            {
+                return OperationResponse<PanelCladdingClearResult>.Fail(planned.Message);
+            }
+            plan = planned.Data;
         }
 
         var objectsById = objects.ToDictionary(item => item.Id);
         var prepared = new List<PreparedPanel>();
-        foreach (PanelCladdingClearPanelPlan panelPlan in planned.Data.Panels)
+        foreach (PanelCladdingClearPanelPlan panelPlan in plan.Panels)
         {
             if (panelPlan.UserTextDeletes.Count == 0)
             {
@@ -85,16 +100,7 @@ public sealed class LivePanelCladdingClearService : ILivePanelCladdingClearServi
             prepared.Add(new PreparedPanel(rhinoObject, original, proposed));
         }
 
-        if (prepared.Count == 0)
-        {
-            return OperationResponse<PanelCladdingClearResult>.Ok(new PanelCladdingClearResult
-            {
-                SelectedObjectIds = selectedIds,
-                UpdatedObjectIds = Array.Empty<Guid>(),
-                RemovedKeyCount = 0
-            });
-        }
-
+        IReadOnlyList<PanelCladdingCheckIssue> skipped = PanelCladdingCheckDotService.Merge(issues);
         uint undoRecord = document.BeginUndoRecord("Clear Panel Cladding");
         var modified = new List<PreparedPanel>(prepared.Count);
         try
@@ -110,13 +116,24 @@ public sealed class LivePanelCladdingClearService : ILivePanelCladdingClearServi
                 }
                 modified.Add(panel);
             }
+            bool dotsChanged = false;
+            OperationResponse marked = LivePanelCladdingCheckDots.Mark(
+                document, CommandName, selectedIds, skipped, ref dotsChanged);
+            if (!marked.Success)
+            {
+                bool rollbackSucceeded = RestoreOriginalAttributes(document, modified);
+                string rollback = rollbackSucceeded ? string.Empty : ": ROLLBACK_FAILED";
+                return OperationResponse<PanelCladdingClearResult>.Fail($"{marked.Message}{rollback}");
+            }
 
             document.Views.Redraw();
+            LivePanelCladdingCheckDots.SelectOnly(document, skipped.Select(issue => issue.PanelObjectId));
             return OperationResponse<PanelCladdingClearResult>.Ok(new PanelCladdingClearResult
             {
                 SelectedObjectIds = selectedIds,
                 UpdatedObjectIds = prepared.Select(panel => panel.Object.Id).ToArray(),
-                RemovedKeyCount = planned.Data.RemovedKeyCount
+                RemovedKeyCount = prepared.Count == 0 ? 0 : plan.RemovedKeyCount,
+                Issues = skipped
             });
         }
         catch (Exception ex)

@@ -81,7 +81,7 @@ public sealed class PanelCladdingSyncSrfCommand : RhinoCommand
             return Result.Failure;
         }
 
-        foreach (PanelCladdingSurfaceSyncIssue issue in response.Data.Issues)
+        foreach (PanelCladdingSurfaceSyncIssue issue in response.Data.Issues.Where(item => item.PanelObjectId == Guid.Empty))
         {
             RhinoApp.WriteLine(issue.Message);
         }
@@ -91,10 +91,7 @@ public sealed class PanelCladdingSyncSrfCommand : RhinoCommand
             $"{response.Data.SkippedPanelIds.Count} panel(s), matched {response.Data.MatchedSurfaceCount} surface(s), " +
             $"refreshed {response.Data.RefreshedSurfaceIds.Count} surface Cladding value(s), " +
             $"and wrote {response.Data.ChangedPanelIds.Count} panel cladding key/value set(s)." );
-        if (response.Data.SkippedPanelIds.Count > 0)
-        {
-            RhinoApp.WriteLine("Skipped panels are selected for inspection.");
-        }
+        PanelCladdingCheckReport.Write(LivePanelCladdingSurfaceSyncRepository.ToCheckIssues(response.Data.Issues));
         return Result.Success;
     }
 }

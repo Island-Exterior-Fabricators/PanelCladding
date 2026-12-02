@@ -92,8 +92,9 @@ internal static class Program
                     [PanelCladdingKeyService.GetHorizontalOffsetKey(0)] = "25"
                 })
             });
-        Require(!mismatch.Success && mismatch.Message.Contains("GEOMETRY_MISMATCH", StringComparison.Ordinal),
-            "A different target lattice must fail before mask transfer.");
+        Require(mismatch.Success && mismatch.Data is not null && mismatch.Data.Targets.Count == 0 &&
+                mismatch.Data.Issues.Single().Detail.Contains("GEOMETRY_MISMATCH", StringComparison.Ordinal),
+            "A different target lattice must be skipped before mask transfer.");
         Console.WriteLine("[OK] mask transfer remains fail-closed for different grid dimensions.");
     }
 

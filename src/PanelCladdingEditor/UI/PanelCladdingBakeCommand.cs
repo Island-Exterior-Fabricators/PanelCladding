@@ -80,17 +80,7 @@ public sealed class PanelCladdingBakeCommand : RhinoCommand
             $"created {result.CreatedSurfaceIds.Count} surface(s) and {result.CreatedCurveIds.Count} curve(s), " +
             $"updated {result.UpdatedSurfaceIds.Count} surface(s) and {result.UpdatedCurveIds.Count} curve(s), " +
             $"deleted {result.DeletedObjectIds.Count} obsolete or duplicate object(s).");
-        if (result.Issues.Count > 0)
-        {
-            string issueLayer = PanelCladdingBakeIssueService.IssueLayerPath;
-            RhinoApp.WriteLine(
-                $"Skipped {result.Issues.Count} panel(s) with issues; they are unchanged, marked with dots on " +
-                $"layer \"{issueLayer}\" and left selected.");
-            foreach (PanelCladdingBakeIssue issue in result.Issues)
-            {
-                RhinoApp.WriteLine($"Skipped panel {issue.PanelObjectId:D}: {issue.Stage}: {issue.Detail}");
-            }
-        }
+        PanelCladdingCheckReport.Write(result.Issues);
         if (result.PreservedAmbiguousDependencyIds.Count > 0)
         {
             RhinoApp.WriteLine($"Left {result.PreservedAmbiguousDependencyIds.Count} legacy dependencies unchanged because their CID does not identify a single selected panel.");

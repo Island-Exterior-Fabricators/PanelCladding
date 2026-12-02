@@ -202,7 +202,7 @@ internal static class Program
             planner.CreatePlan(source, new[] { Snapshot(SourceId, PlanarGeometry(), targetOne.UserText) }),
             "SOURCE_IS_TARGET");
 
-        RequireFailure(
+        RequireSkippedTarget(
             planner.CreatePlan(
                 source,
                 new[] { Snapshot(TargetOneId, UnsupportedGeometry(), targetOne.UserText) }),
@@ -269,12 +269,12 @@ internal static class Program
                 new[] { Snapshot(TargetOneId, PlanarGeometry(width: 50d, height: 30d), TargetGrid("10", "10", "35")) }),
             "Curved-source to planar-target plan");
 
-        RequireFailure(
+        RequireSkippedTarget(
             planner.CreatePlan(
                 planarSource,
                 new[] { Snapshot(TargetOneId, PlanarGeometry(width: 70d, height: 100d), new Dictionary<string, string>()) }),
             "GEOMETRY_MISMATCH");
-        RequireFailure(
+        RequireSkippedTarget(
             planner.CreatePlan(
                 planarSource,
                 new[] { Snapshot(TargetTwoId, PlanarGeometry(), TargetGrid("40", "30", "120")) }),
@@ -437,6 +437,15 @@ internal static class Program
             throw new InvalidOperationException($"{operation} failed: {response.Message}");
         }
         return response.Data;
+    }
+
+    private static void RequireSkippedTarget(OperationResponse<PanelCladdingMatchPlan> response, string token)
+    {
+        Require(response.Success && response.Data is not null && response.Data.Targets.Count == 0 &&
+                response.Data.Issues.Count == 1 &&
+                response.Data.Issues[0].Detail.Contains(token, StringComparison.Ordinal),
+            $"Expected the target to be skipped with {token}, got: {response.Message} " +
+            string.Join("; ", response.Data?.Issues.Select(issue => issue.Detail) ?? []));
     }
 
     private static void RequireFailure<T>(OperationResponse<T> response, string token)

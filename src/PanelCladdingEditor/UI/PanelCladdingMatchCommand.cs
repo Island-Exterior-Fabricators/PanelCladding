@@ -38,7 +38,7 @@ public sealed class PanelCladdingMatchCommand : RhinoCommand
             return targets.Cancelled ? Result.Cancel : Result.Failure;
         }
 
-        SourceSelection source = SelectSource(targets.ObjectIds);
+        SourceSelection source = SelectSource();
         if (!source.Success)
         {
             RhinoApp.WriteLine(source.Message);
@@ -49,11 +49,21 @@ public sealed class PanelCladdingMatchCommand : RhinoCommand
         var projection = new PanelAxonometricProjectionService();
         ILivePanelCladdingRepository repository = new LivePanelCladdingRepository(keys, projection);
         var planner = new PanelCladdingMatchPlanningService(keys);
-        ILivePanelCladdingMatchService match = new LivePanelCladdingMatchService(repository, planner);
+        ILivePanelCladdingMatchService match = new LivePanelCladdingMatchService(repository, planner, EnglishName);
+        Guid[] targetIds = targets.ObjectIds.Where(objectId => objectId != source.ObjectId).ToArray();
+        if (targetIds.Length < targets.ObjectIds.Count)
+        {
+            RhinoApp.WriteLine("The source panel was also selected as a target; it is used as the source only.");
+        }
+        if (targetIds.Length == 0)
+        {
+            RhinoApp.WriteLine("Select at least one target panel other than the source.");
+            return Result.Failure;
+        }
         OperationResponse<PanelCladdingMatchResult> response = match.Match(
             doc.Path,
             source.ObjectId,
-            targets.ObjectIds);
+            targetIds);
         if (!response.Success || response.Data is null)
         {
             RhinoApp.WriteLine(response.Message);
@@ -63,6 +73,7 @@ public sealed class PanelCladdingMatchCommand : RhinoCommand
         RhinoApp.WriteLine(
             $"PCmatchSrf copied the cladding cell assignments from {response.Data.SourceObjectId:D} " +
             $"to {response.Data.UpdatedTargetIds.Count} panel(s).");
+        PanelCladdingCheckReport.Write(response.Data.Issues);
         return Result.Success;
     }
 
@@ -95,9 +106,8 @@ public sealed class PanelCladdingMatchCommand : RhinoCommand
             : new TargetSelection(true, false, objectIds, string.Empty);
     }
 
-    private static SourceSelection SelectSource(IReadOnlyList<Guid> targetObjectIds)
+    private static SourceSelection SelectSource()
     {
-        var targetIds = targetObjectIds.ToHashSet();
         using var getter = new GetObject();
         getter.SetCommandPrompt("Select one source panel Brep for cladding cell matching");
         getter.EnablePreSelect(enable: false, ignoreUnacceptablePreselectedObjects: true);
@@ -114,13 +124,13 @@ public sealed class PanelCladdingMatchCommand : RhinoCommand
         }
 
         var reference = getter.Object(0);
-        return reference?.Object()?.Geometry is Brep && !targetIds.Contains(reference.ObjectId)
+        return reference?.Object()?.Geometry is Brep
             ? new SourceSelection(true, false, reference.ObjectId, string.Empty)
             : new SourceSelection(
                 false,
                 false,
                 Guid.Empty,
-                "Select one source Brep that is not a target panel.");
+                "Select one source panel Brep.");
     }
 
     private readonly record struct TargetSelection(

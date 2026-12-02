@@ -14,6 +14,8 @@ namespace PanelCladdingEditor.Infrastructure.Rhino.Live.PanelCladding;
 
 public sealed class LivePanelCladdingCreateService : ILivePanelCladdingCreateService
 {
+    public const string CommandName = "PCcreate";
+
     private readonly PanelCladdingCreatePlanningService _planning;
 
     public LivePanelCladdingCreateService(PanelCladdingCreatePlanningService planning)
@@ -64,13 +66,20 @@ public sealed class LivePanelCladdingCreateService : ILivePanelCladdingCreateSer
         }
 
         var snapshots = new List<PanelCladdingCreatePanelSnapshot>(panelIds.Length);
-        var issuesByPanel = new Dictionary<Guid, string>();
+        var issuesByPanel = new Dictionary<Guid, PanelCladdingCheckIssue>();
         foreach (Guid panelId in panelIds)
         {
             RhinoObject? panelObject = document.Objects.FindId(panelId);
             if (panelObject?.Geometry is not Brep brep)
             {
-                issuesByPanel[panelId] = $"PANEL_CLADDING_CREATE_BREP_NOT_FOUND: {panelId:D}";
+                issuesByPanel[panelId] = new PanelCladdingCheckIssue(panelId, PanelCladdingCheckDotService.NotFoundStage,
+                    $"PANEL_CLADDING_CREATE_BREP_NOT_FOUND: {panelId:D}");
+                continue;
+            }
+            if (LivePanelCladdingCheckDots.NotEditable(panelObject, "PANEL_CLADDING_CREATE_PANEL_NOT_EDITABLE")
+                is { } notEditable)
+            {
+                issuesByPanel[panelId] = notEditable;
                 continue;
             }
             OperationResponse<PanelCladdingCreatePanelSnapshot> snapshot =
@@ -82,7 +91,8 @@ public sealed class LivePanelCladdingCreateService : ILivePanelCladdingCreateSer
                     document.ModelAbsoluteTolerance);
             if (!snapshot.Success || snapshot.Data is null)
             {
-                issuesByPanel[panelId] = $"PANEL_CLADDING_CREATE_PANEL_INVALID: {panelId:D}: {snapshot.Message}";
+                issuesByPanel[panelId] = new PanelCladdingCheckIssue(panelId, "Panel geometry",
+                    $"PANEL_CLADDING_CREATE_PANEL_INVALID: {panelId:D}: {snapshot.Message}");
                 continue;
             }
             snapshots.Add(snapshot.Data);
@@ -99,10 +109,12 @@ public sealed class LivePanelCladdingCreateService : ILivePanelCladdingCreateSer
             plan = planned.Data;
             foreach ((Guid panelId, string issue) in plan.SkippedPanelIds.Zip(plan.Issues))
             {
-                issuesByPanel[panelId] = issue;
+                issuesByPanel[panelId] = new PanelCladdingCheckIssue(
+                    panelId, PanelCladdingCheckDotService.StageFromMessage(issue), issue);
             }
         }
         Guid[] skippedPanelIds = panelIds.Where(issuesByPanel.ContainsKey).ToArray();
+        PanelCladdingCheckIssue[] issues = skippedPanelIds.Select(panelId => issuesByPanel[panelId]).ToArray();
 
         var prepared = new List<PreparedPanelMutation>();
         foreach (PanelCladdingCreatePanelPlan panelPlan in plan.Panels)
@@ -131,66 +143,61 @@ public sealed class LivePanelCladdingCreateService : ILivePanelCladdingCreateSer
         }
 
         var modified = new List<PreparedPanelMutation>(prepared.Count);
-        if (prepared.Count > 0)
+        uint undoRecord = document.BeginUndoRecord("Create Panel Cladding Grid");
+        try
         {
-            uint undoRecord = document.BeginUndoRecord("Create Panel Cladding Grid");
-            try
+            foreach (PreparedPanelMutation mutation in prepared)
             {
-                foreach (PreparedPanelMutation mutation in prepared)
+                if (!document.Objects.ModifyAttributes(
+                        mutation.Object,
+                        mutation.Proposed,
+                        quiet: true))
                 {
-                    if (!document.Objects.ModifyAttributes(
-                            mutation.Object,
-                            mutation.Proposed,
-                            quiet: true))
-                    {
-                        bool rollbackSucceeded = RestoreCommitted(document, modified);
-                        string rollback = rollbackSucceeded ? string.Empty : ": ROLLBACK_FAILED";
-                        return OperationResponse<PanelCladdingCreateResult>.Fail(
-                            $"PANEL_CLADDING_CREATE_ATTRIBUTE_COMMIT_FAILED: {mutation.Object.Id:D}{rollback}");
-                    }
-                    modified.Add(mutation);
+                    bool rollbackSucceeded = RestoreCommitted(document, modified);
+                    string rollback = rollbackSucceeded ? string.Empty : ": ROLLBACK_FAILED";
+                    return OperationResponse<PanelCladdingCreateResult>.Fail(
+                        $"PANEL_CLADDING_CREATE_ATTRIBUTE_COMMIT_FAILED: {mutation.Object.Id:D}{rollback}");
                 }
+                modified.Add(mutation);
             }
-            catch (Exception exception)
+            bool dotsChanged = false;
+            OperationResponse marked = LivePanelCladdingCheckDots.Mark(
+                document, CommandName, panelIds, issues, ref dotsChanged);
+            if (!marked.Success)
             {
                 bool rollbackSucceeded = RestoreCommitted(document, modified);
                 string rollback = rollbackSucceeded ? string.Empty : ": ROLLBACK_FAILED";
-                return OperationResponse<PanelCladdingCreateResult>.Fail(
-                    $"PANEL_CLADDING_CREATE_FAILED: {exception.Message}{rollback}");
+                return OperationResponse<PanelCladdingCreateResult>.Fail($"{marked.Message}{rollback}");
             }
-            finally
-            {
-                if (undoRecord != 0U)
-                {
-                    document.EndUndoRecord(undoRecord);
-                }
-            }
-            document.Views.Redraw();
         }
-        SelectSkippedPanels(document, skippedPanelIds);
+        catch (Exception exception)
+        {
+            bool rollbackSucceeded = RestoreCommitted(document, modified);
+            string rollback = rollbackSucceeded ? string.Empty : ": ROLLBACK_FAILED";
+            return OperationResponse<PanelCladdingCreateResult>.Fail(
+                $"PANEL_CLADDING_CREATE_FAILED: {exception.Message}{rollback}");
+        }
+        finally
+        {
+            if (undoRecord != 0U)
+            {
+                document.EndUndoRecord(undoRecord);
+            }
+        }
+        document.Views.Redraw();
+        LivePanelCladdingCheckDots.SelectOnly(document, skippedPanelIds);
 
         return OperationResponse<PanelCladdingCreateResult>.Ok(new PanelCladdingCreateResult
         {
             SelectedPanelIds = panelIds,
             UpdatedPanelIds = modified.Select(mutation => mutation.Object.Id).ToArray(),
             SkippedPanelIds = skippedPanelIds,
-            Issues = skippedPanelIds.Select(panelId => issuesByPanel[panelId]).ToArray(),
+            Issues = issues,
             HorizontalOffsetCount = plan.Panels.Sum(panel => panel.HorizontalOffsets.Count),
             VerticalOffsetCount = plan.Panels.Sum(panel => panel.VerticalOffsets.Count),
             CellCount = plan.Panels.Sum(panel => panel.CellCount),
             Warnings = plan.Panels.SelectMany(panel => panel.Warnings).ToArray()
         });
-    }
-
-    private static void SelectSkippedPanels(RhinoDoc document, IReadOnlyList<Guid> skippedPanelIds)
-    {
-        if (skippedPanelIds.Count == 0)
-        {
-            return;
-        }
-        document.Objects.UnselectAll();
-        document.Objects.Select(skippedPanelIds);
-        document.Views.Redraw();
     }
 
     private static OperationResponse<RhinoDoc> ResolveDocument(string filePath)

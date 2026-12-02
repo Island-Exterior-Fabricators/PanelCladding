@@ -16,7 +16,7 @@ public sealed class PanelCladdingPidPlanningService
         PanelCladdingExtrusionPlanningService.IsPanelLayerPath(layerPath, projectCode);
 
     public static bool IsProjectCode(string code) =>
-        code.Trim().Length == 3 && code.Trim().All(c => c is >= 'A' and <= 'Z' or >= 'a' and <= 'z');
+        code.Trim().Length == 3 && code.Trim().All(c => c is >= 'A' and <= 'Z' or >= 'a' and <= 'z' or >= '0' and <= '9');
 
     public OperationResponse<PanelCladdingPidPlan> CreatePlan(
         PanelCladdingPidRequest request,
@@ -24,7 +24,7 @@ public sealed class PanelCladdingPidPlanningService
         double tolerance,
         double angleTolerance)
     {
-        if (!IsProjectCode(request.ProjectCode)) return Fail("Enter exactly three letters for the project code.");
+        if (!IsProjectCode(request.ProjectCode)) return Fail("Enter exactly three letters or digits for the project code.");
         if (!double.IsFinite(tolerance) || tolerance <= 0 || !double.IsFinite(angleTolerance) ||
             angleTolerance <= 0 || angleTolerance >= Math.PI / 4)
             return Fail("Invalid document linear/angular tolerance.");
