@@ -15,7 +15,7 @@ public partial class AutoAttributesDialog : Window
             [PanelCladdingKeyService.UnitWidthKey] = "Width in model units",
             [PanelCladdingKeyService.UnitHeightKey] = "Height in model units",
             [PanelCladdingKeyService.UnitAreaKey] = "Surface area in square feet",
-            [PanelCladdingKeyService.UnitWeightKey] = "CW_6.01_PSF x area",
+            [PanelCladdingKeyService.UnitWeightKey] = "CW_6.01_PSF x area, off by default",
             [PanelCladdingKeyService.PlaneKey] = "Panel frame, always on: every command reads it"
         };
 

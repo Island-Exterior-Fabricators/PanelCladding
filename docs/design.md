@@ -111,7 +111,7 @@ Assignment payloads left in `CW_1.09_FRAME_TYPE` by 1.2.0–1.2.4 are not read (
 | `PanelCladdingEditor.FrameConfigCodes` | JSON registry of frame-config code ↔ text | `Live/LivePanelFrameConfigCodes.cs` |
 | `PanelCladdingEditor.PNLFormat` | Mirror of the project's PNL format | `Live/LivePanelNamingFormat.cs` |
 | `PanelCladdingEditor.NamingConventionPath` | Optional override of the naming sheet path | `Live/LivePanelNamingConventionSync.cs` |
-| `PanelCladdingEditor.AutoAttributesOff` | Auto keys switched off by PCauto, `; `-separated in key order; absent means all on | `Svc/PanelCladdingAutoAttributeSettings.cs`, `Live/LivePanelAutoAttributes.cs` |
+| `PanelCladdingEditor.AutoAttributesOff` | Auto keys switched off by PCauto, `; `-separated in key order, or `none` for all on; absent means only `CW_6.02_UNIT_WEIGHT` is off (`DefaultOffKeys`) | `Svc/PanelCladdingAutoAttributeSettings.cs`, `Live/LivePanelAutoAttributes.cs` |
 
 ## Grid and topology model
 
@@ -241,6 +241,7 @@ Registered once in `PanelCladdingEditorPlugin.OnLoad`; they are not commands.
   Writes happen on `RhinoApp.Idle` when no command runs, never during Undo, with quiet `ModifyAttributes`, and only for keys whose value differs (a `UD_PLANE` describing the same frame is kept).
   Scope: every non-reference panel in the panel branch, excluded layers included.
   The values pass through `PanelCladdingAutoAttributeSettings.Filter`, read once per document and idle pass from `PanelCladdingEditor.AutoAttributesOff`, so switched-off keys are never written; `UD_PLANE` is always on.
+  A document without that string uses `PanelCladdingAutoAttributeSettings.Default`, which switches off only `CW_6.02_UNIT_WEIGHT`.
   PCauto writes that string and queues a full scan of the document, which runs when the command ends.
 - **Naming-convention sync**, above.
 - Per-document caches (PNL format, frame-config registry) are keyed by runtime serial number and dropped on `CloseDocument`; PCtemplatePNL clears them.
@@ -261,7 +262,7 @@ Registered once in `PanelCladdingEditorPlugin.OnLoad`; they are not commands.
 | PCpid | All panels in the project panel scope as context | PID, CID, elevation, level, placeholders, name, point order; selected panels only | `Svc/PanelCladdingPidPlanningService.cs`, `Live/LivePanelCladdingPidService.cs` |
 | PCreport | Whole model, read-only | Nothing; optional `.xlsx` export (`Summary`, `Issues`) | `Svc/PanelCladdingComplianceService.cs` (rules L01–L07, A01–A13, D01–D06) |
 | PCtemplatePNL | Naming sheet | Sheet layout and `PNLFormat` property; document mirror | `Infrastructure/File/OpenXmlPanelNamingTemplate.cs` |
-| PCauto | `PanelCladdingEditor.AutoAttributesOff` | That document string (deleted when every key is on); no panel is written by the command itself | `Svc/PanelCladdingAutoAttributeSettings.cs`, `UI/AutoAttributesDialog.xaml` |
+| PCauto | `PanelCladdingEditor.AutoAttributesOff` | That document string (`none` when every key is on; never deleted, because an absent string means the default); no panel is written by the command itself | `Svc/PanelCladdingAutoAttributeSettings.cs`, `UI/AutoAttributesDialog.xaml` |
 
 The compliance rules reuse the commands' own predicates and services, so the report and the commands agree; add a rule there when you add a document invariant.
 

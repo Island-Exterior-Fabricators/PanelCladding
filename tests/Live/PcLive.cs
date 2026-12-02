@@ -412,6 +412,7 @@ public static class PcLive
 
     private const string OriginLayerKey = "PCLIVE_ORIGIN_LAYER";
     private const string NewPanelKey = "PCLIVE_NEW_PANEL";
+    private const string DefaultOffKey = "CW_6.02_UNIT_WEIGHT";
     private static readonly string[] ExcludedNames = { "Surfaces - Not in Scope", "Surfaces - By Others", "NOT_IN_SCOPE", "By-Others" };
     private static readonly Dictionary<string, string> Sentinels = new Dictionary<string, string>
     {
@@ -593,7 +594,10 @@ public static class PcLive
     {
         Rhino.DocObjects.RhinoObject panel = ctx.Doc.Objects.FindId(panelId);
         var values = Sentinels.Keys.ToDictionary(key => key, key => panel.Attributes.GetUserString(key));
-        ctx.Check(id, Sentinels.All(pair => !string.IsNullOrEmpty(values[pair.Key]) && values[pair.Key] != pair.Value),
+        bool refreshed = Sentinels.Where(pair => pair.Key != DefaultOffKey)
+            .All(pair => !string.IsNullOrEmpty(values[pair.Key]) && values[pair.Key] != pair.Value);
+        bool weightKept = values[DefaultOffKey] == Sentinels[DefaultOffKey];
+        ctx.Check(id + "; the weight, off by default (1.4.5), keeps its text", refreshed && weightKept,
             new { layer = LayerPath(ctx.Doc, panel), values });
     }
 

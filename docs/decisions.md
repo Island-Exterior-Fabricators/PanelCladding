@@ -764,7 +764,7 @@ A per-model setting protects hand-filled values from a colleague whose plug-in w
 
 **Other options:** A per-user setting in the Rhino plug-in settings, which lets two people refresh the same model differently; storing the switched-on keys, which would turn a new auto key off in every model that has the string; letting `UD_PLANE` be switched off with a warning; command-line options instead of a dialog.
 
-**Status:** current
+**Status:** superseded in part on 2026-12-02 by "The weight is off by default"; a model without the string no longer has every key on, and the rest stands
 
 ### 2026-12-01 — No CI; the local pre-push check guards `master`
 
@@ -794,5 +794,20 @@ They accept that such a panel gets no values, as long as the other panels run.
 A skipped panel is still never reset to a 1x1 grid, which was the reason for the 2026-08-18 rule, and `PCbake`, `PCsyncSrf`, `PCsyncCrv` and `PCcrvTemplate` already skip problem panels the same way.
 
 **Other options:** Skipping only panels without applicable guides and still stopping on the other panel problems; failing the run when every panel is skipped; marking skipped panels with text dots as `PCbake` does.
+
+**Status:** current
+
+### 2026-12-02 — The weight is off by default
+
+**Chosen:** In a model without the document string `PanelCladdingEditor.AutoAttributesOff` the background refresh writes every auto key except `CW_6.02_UNIT_WEIGHT` (`PanelCladdingAutoAttributeSettings.DefaultOffKeys`).
+This holds for existing models too: their stored weight is kept as it is and is no longer refreshed until someone switches it on in `PCauto`.
+A choice saved with every key on is stored as `none`, and `PCauto` never deletes the string, because an absent string now means the default.
+The string still lists the switched-off keys, so an auto key added later stays on by default.
+
+**Why:** The owner asked for the weight to be off by default, and chose the same default for models that never saved a choice in `PCauto`.
+Telling new models from existing ones would need a mark written when a document is created, which models made by export or Save As would miss.
+Versions 1.4.3 and 1.4.4 ignore the unknown token `none` and read it as every key on, so a saved choice means the same in every version that has `PCauto`.
+
+**Other options:** Turning the weight off only in new documents; a second document string listing the keys switched on; storing an empty string for every key on, which the parser cannot tell apart from no saved choice.
 
 **Status:** current

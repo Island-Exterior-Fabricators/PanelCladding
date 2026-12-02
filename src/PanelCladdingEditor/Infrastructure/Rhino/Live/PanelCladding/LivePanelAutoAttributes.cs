@@ -155,15 +155,7 @@ internal static class LivePanelAutoAttributes
 
     internal static void WriteSettings(RhinoDoc document, PanelCladdingAutoAttributeSettings settings)
     {
-        string text = settings.Serialize();
-        if (text.Length == 0)
-        {
-            document.Strings.Delete(PanelCladdingAutoAttributeSettings.DocumentKey);
-        }
-        else
-        {
-            document.Strings.SetString(PanelCladdingAutoAttributeSettings.DocumentKey, text);
-        }
+        document.Strings.SetString(PanelCladdingAutoAttributeSettings.DocumentKey, settings.Serialize());
         PendingScans.Add(document.RuntimeSerialNumber);
     }
 

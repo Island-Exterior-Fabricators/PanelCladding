@@ -68,7 +68,7 @@ PCpid reserves Definition A, moving existing definitions down (adding `E`, `F`, 
 The former JSON frame configuration and `flat`/`corner_parent`/`corner_child` values must be migrated.
 
 Since 1.2.3 the plug-in keeps these values current on every panel of `<PROJECT>-IEF-Wireframe::Surfaces - PNL` and its sublayers (it replaces the AutoATT script; the `AUTO_panel=1` mark is no longer needed and is left as it is).
-Every value is on by default, and `PCauto` switches single values off (below):
+Every value except `CW_6.02_UNIT_WEIGHT` is on by default (the weight is off by default since 1.4.5), and `PCauto` switches single values off or on (below):
 
 | Attribute | Value (90 × 305 in panel, `CW_6.01_PSF` = 85) |
 | --- | --- |
@@ -76,7 +76,7 @@ Every value is on by default, and `PCauto` switches single values off (below):
 | `CW_2.01_UNIT_WIDTH` | `90.00000` (model units) |
 | `CW_2.02_UNIT_HEIGHT` | `305.00000` (model units) |
 | `CW_2.07_UNIT_AREA` | `190.625 sqf` (surface area in square feet) |
-| `CW_6.02_UNIT_WEIGHT` | `16203.125` (`CW_6.01` × area; blank without a numeric `CW_6.01`) |
+| `CW_6.02_UNIT_WEIGHT` | `16203.125` (`CW_6.01` × area; blank without a numeric `CW_6.01`; off by default, switched on with `PCauto`) |
 | `UD_PLANE` | `{x, y, z};{1,0,0};{0,0,1}` (since 1.2.5) |
 
 `UD_PLANE` is the panel frame every command uses: Z points out of the facade (the front face normal), Y is up and X is right seen from outside; the origin is the panel's lower-left corner.
@@ -90,11 +90,13 @@ The refresh runs when no command is active and is not a separate Undo step; Undo
 `PCauto` opens a dialog with one switch per value, for the active model.
 A value switched off is no longer refreshed and keeps whatever text it has, so it can be filled by hand.
 `UD_PLANE` is shown but always on, because every command reads the stored frame and a stale frame would place managed geometry wrongly.
-The choice is saved in the model, in the document string `PanelCladdingEditor.AutoAttributesOff` (the switched-off keys, separated by `; `), so everyone who opens the model works with the same switches; a model without that string has every value on.
+The choice is saved in the model, in the document string `PanelCladdingEditor.AutoAttributesOff` (the switched-off keys, separated by `; `, or `none` when every value is on), so everyone who opens the model works with the same switches.
+A model without that string has never had a choice saved, and there every value is on except `CW_6.02_UNIT_WEIGHT`, which keeps whatever text it has until someone switches it on.
 After Save the plug-in refreshes the values that are on, on every panel, when the command ends.
 The switches apply only to this background refresh: `PCcreate`, `PCpid`, `PCsyncSrf`, `PCsyncCrv` and the `PCeditor` save still write the width, height and dimension they measure.
 `PCreport` checks the grid offsets against the stored width and height, so a hand-filled size that differs from the panel can show up there as unreadable data.
 Plug-in versions before `PCauto` ignore the string and refresh every value.
+Versions 1.4.3 and 1.4.4 read a saved choice as 1.4.5 does, `none` included, but still refresh the weight in a model without the string.
 
 Every save of the project's main model, `<PROJECT> - Wireframe.3dm` (the whole file name, any case), updates the code tables in the PNL sheet.
 Since 1.2.1 other models of the project, such as `XYZ - Wireframe_STN.3dm` or a copy like `ABC - Wireframe - v2.3dm`, never write the sheet: they read its format and reserved Frame-Config codes, and print once per session that only the main model updates it.
