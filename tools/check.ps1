@@ -1,9 +1,16 @@
 [CmdletBinding()]
-param()
+param(
+    [switch] $Full
+)
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $repo
+. (Join-Path $PSScriptRoot 'CheckSupport.ps1')
+
+$mode = Get-CheckMode -Full:$Full -HubVerifies $env:SUPERAGENT2_HUB_VERIFIES
+$quick = $mode -eq 'Quick'
+$timer = [System.Diagnostics.Stopwatch]::StartNew()
 
 $failed = New-Object System.Collections.Generic.List[string]
 $rhinoCommon = 'C:\Program Files\Rhino 8\System\netcore\RhinoCommon.dll'
@@ -33,14 +40,24 @@ function Invoke-Script([string] $Path, [string[]] $Arguments) {
     & $powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $Path @Arguments
 }
 
-function Complete-Check {
+function Complete-Check([switch] $Completed) {
     Write-Host ''
     if ($failed.Count -gt 0) {
         Write-Host "Check failed: $($failed -join '; ')"
         exit 1
     }
-    Write-Host 'All checks passed.'
+    if ($Completed -and (Write-CheckRecord -Repo $repo -Mode $mode)) {
+        Write-Host 'Recorded the tree of HEAD as fully checked; the pre-push hook skips its own full run for this content.'
+    }
+    $minutes = [math]::Round($timer.Elapsed.TotalMinutes, 1)
+    Write-Host "All checks passed ($mode mode, $minutes minutes)."
     exit 0
+}
+
+$hookMessage = Enable-RepositoryHooks $repo
+if ($hookMessage) { Write-Host $hookMessage }
+if ($quick) {
+    Write-Host 'Quick mode: SUPERAGENT2_HUB_VERIFIES is set, the hub runs the full check on the pull request head.'
 }
 
 $checkHome = Join-Path $repo 'artifacts\check-home'
@@ -85,6 +102,9 @@ Invoke-Step 'Standalone references and plug-in GUID text (tests/Checks/Test-Stan
 Invoke-Step 'Viewport highlight drawing contract (tests/Checks/Test-ViewportHighlightDrawing.ps1)' {
     Invoke-Script (Join-Path $repo 'tests\Checks\Test-ViewportHighlightDrawing.ps1') @()
 } | Out-Null
+Invoke-Step 'Check mode, record and hook activation (tests/Checks/Test-CheckMode.ps1)' {
+    Invoke-Script (Join-Path $repo 'tests\Checks\Test-CheckMode.ps1') @()
+} | Out-Null
 
 if (-not ($toolchain -and $rhino)) {
     Write-Host ''
@@ -102,7 +122,8 @@ Invoke-Step 'Banned time APIs fail a test build (tests/Checks/Test-BannedTestApi
     Invoke-Script (Join-Path $repo 'tests\Checks\Test-BannedTestApis.ps1') @()
 } | Out-Null
 
-foreach ($configuration in 'Debug', 'Release') {
+$configurations = if ($quick) { @('Debug') } else { @('Debug', 'Release') }
+foreach ($configuration in $configurations) {
     Invoke-Step "Build PanelCladding.sln ($configuration, warnings as errors, locked restore)" {
         & dotnet build PanelCladding.sln -c $configuration -m:1 -warnaserror --nologo -v:m
     } | Out-Null
@@ -111,8 +132,32 @@ foreach ($configuration in 'Debug', 'Release') {
     } | Out-Null
 }
 
-Invoke-Step 'Managed smokes, Debug and Release (tests/Run-Regression.ps1)' {
-    Invoke-Script (Join-Path $repo 'tests\Run-Regression.ps1') @()
-} | Out-Null
+if ($quick) {
+    $allSmokes = @(Get-ChildItem -LiteralPath (Join-Path $repo 'tests\Smoke') -Directory | Sort-Object Name | ForEach-Object { $_.Name })
+    $base = @(& git -C $repo merge-base HEAD origin/master 2>$null)
+    $changed = @()
+    if ($LASTEXITCODE -eq 0 -and $base.Count -gt 0) {
+        $changed = @(& git -C $repo diff --name-only $base[0])
+        $changed += @(& git -C $repo ls-files --others --exclude-standard)
+    }
+    else {
+        $changed = @('src/')
+    }
+    $smokes = @(Get-QuickSmokeNames -ChangedPaths $changed -AllSmokes $allSmokes)
+    if ($smokes.Count -eq 0) {
+        Write-Host ''
+        Write-Host '== Managed smokes (quick mode): none of the smoke projects or the code they build on changed.'
+    }
+    else {
+        Invoke-Step "Managed smokes, Debug, $($smokes.Count) of $($allSmokes.Count) (tests/Run-Regression.ps1)" {
+            & (Join-Path $repo 'tests\Run-Regression.ps1') -Configuration Debug -Name $smokes
+        } | Out-Null
+    }
+}
+else {
+    Invoke-Step 'Managed smokes, Debug and Release (tests/Run-Regression.ps1)' {
+        Invoke-Script (Join-Path $repo 'tests\Run-Regression.ps1') @()
+    } | Out-Null
+}
 
-Complete-Check
+Complete-Check -Completed

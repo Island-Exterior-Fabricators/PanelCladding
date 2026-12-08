@@ -1,5 +1,31 @@
 #!/bin/sh
 ps=powershell.exe
 command -v "$ps" >/dev/null 2>&1 || ps=pwsh
-"$ps" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$(dirname "$0")/Test-RepositoryContent.ps1" -Mode Push -Remote "$1" || exit 1
+refs=$(cat)
+printf '%s\n' "$refs" | "$ps" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$(dirname "$0")/Test-RepositoryContent.ps1" -Mode Push -Remote "$1" || exit 1
+if [ "$SUPERAGENT2_HUB_VERIFIES" = "1" ]; then
+    echo "pre-push: the full check is skipped because SUPERAGENT2_HUB_VERIFIES is set and the hub verifies the pull request head."
+    exit 0
+fi
+record="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)/check-passed"
+if [ -f "$record" ]; then
+    pushed=0
+    covered=1
+    while read -r local_ref local_sha remote_ref remote_sha; do
+        [ -n "$local_sha" ] || continue
+        case "$local_sha" in
+            *[!0]*) ;;
+            *) continue ;;
+        esac
+        pushed=1
+        tree=$(git rev-parse "$local_sha^{tree}" 2>/dev/null) || { covered=0; break; }
+        grep -qx "$tree" "$record" || { covered=0; break; }
+    done <<REFS
+$refs
+REFS
+    if [ "$pushed" = 1 ] && [ "$covered" = 1 ]; then
+        echo "pre-push: the full check is skipped because tools/check.ps1 already passed on exactly this content."
+        exit 0
+    fi
+fi
 exec "$ps" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tools/check.ps1 </dev/null
