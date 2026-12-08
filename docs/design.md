@@ -332,7 +332,8 @@ These notes keep the reasons that used to sit in code comments and are not obvio
 This is the closed list of rules the repository enforces in code.
 Each one fails the check command `tools/check.ps1` when it is broken; anything not listed here is advice.
 
-1. One command checks the repository and exits non-zero on any failure: `tools/check.ps1`, run the same way by the pre-push hook and Super Agent (`.superagent2/check.json`).
+1. One command checks the repository and exits non-zero on any failure: `tools/check.ps1`, run by the pre-push hook and, as `tools/check.ps1 -Full`, by Super Agent (`.superagent2/check.json`).
+   Only when `SUPERAGENT2_HUB_VERIFIES=1` is set and `-Full` is not given does it run a quick subset that skips the Release build and the unaffected smokes; the choice is made by `Get-CheckMode` in `tools/CheckSupport.ps1` and tested by `tests/Checks/Test-CheckMode.ps1`.
 2. The build uses the .NET SDK pinned in `global.json`, and a downloaded SDK must match the SHA-512 pinned in `tools/dotnet-sdk.json`.
 3. NuGet packages restore only from the committed `packages.lock.json` files.
 4. Every project builds in Debug and Release with nullable reference types on and warnings as errors.
@@ -347,5 +348,7 @@ Each one fails the check command `tools/check.ps1` when it is broken; anything n
     Headings, tables, HTML lines and code blocks are not prose.
 12. Tests take time from a clock they control: C# test projects cannot use the system clock, `Stopwatch`, sleeps, delays, timers or waits with a time limit (`tests/BannedSymbols.txt`), and test scripts in `tests/` neither sleep nor wait with a time limit (`tools/RepoCheck`).
     The live suites in `tests/Live/` are excluded (see the decision log).
+
+13. The pre-push hook always runs the client data guard, and skips the full check only when every pushed commit's tree hash was recorded by a clean full pass (`check-passed` in the git directory) or `SUPERAGENT2_HUB_VERIFIES=1` is set; the `repository-content-guard` smoke tests both skips and the guard under the variable.
 
 The exclusions from rules 10 to 12 are listed in one place, `tools/RepoCheck/Exclusions.cs`.

@@ -21,7 +21,19 @@ It runs every check below, prints a `FAILED:` line for each failing step, and ex
 - It builds the production RHP in both configurations and checks its assembly-level plug-in GUID (`tests/Package/Verify-PluginAssemblyIdentity.ps1`).
 - It builds and runs every managed smoke in Debug and Release (`tests/Run-Regression.ps1`).
 
-The same command runs in the pre-push hook and in Super Agent verification ([`.superagent2/check.json`](.superagent2/check.json)).
+The same command runs in the pre-push hook and, with `-Full`, in Super Agent verification ([`.superagent2/check.json`](.superagent2/check.json)).
+Without arguments the command is the full check; the one exception is below.
+
+- **Quick mode.**
+  When `SUPERAGENT2_HUB_VERIFIES=1` is set and `-Full` is not given, the command prints `Quick mode: ...` and runs a subset: the pinned SDK, the client data guard, the static checks, RepoCheck, the Debug build, and the Debug smokes of the changed smoke projects (every smoke when `src/`, `tests/Shared` or a build file changed).
+  It skips the Release build and the Release smokes.
+  Super Agent's runner sets the variable only for worker sessions whose pull request the hub verifies in full; people and other tools never see it, so their runs are unchanged.
+- **Record of a full pass.**
+  A full run that passes on a clean tree (`git status --porcelain` empty) appends the tree hash of `HEAD` to `check-passed` in the git directory of the clone, never committed.
+  A quick run, a failed run and a run with uncommitted changes record nothing.
+- **Hook activation.**
+  The command sets `core.hooksPath = .githooks` in a clone that has none and prints one line saying so.
+  When `core.hooksPath` points elsewhere it changes nothing and prints one line; outside a git work tree, in a detached checkout or with a read-only config it does nothing.
 Run it before you open a pull request.
 The repository has no CI, so the pre-push hook is the run that guards `master` (see [No CI](#no-ci)).
 
@@ -54,6 +66,8 @@ The [operations guide](docs/operations.md) says when each one is needed.
 ## No CI
 
 The repository has no CI workflow, and the pre-push hook is the check that guards `master`.
+The hook always runs the client data guard on the pushed commits, then runs the full check unless every pushed commit's tree hash is in the `check-passed` record, or `SUPERAGENT2_HUB_VERIFIES=1` is set because the hub verifies the pull request head.
+Report the pre-push result in the pull request, or the mode that ran when the hook skipped the full check.
 Push only from a clone where `tools/install-hooks.ps1` passes, never with `--no-verify`, and give the pre-push result in the pull request's Validation section.
 Commit everything before you push, because the hook checks the files on disk, not the pushed commit.
 Before a pull request is merged, bring its branch up to date with `master` and push it again, so the hook has checked the tree that the squash merge produces.

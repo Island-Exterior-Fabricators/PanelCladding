@@ -8,6 +8,9 @@ This page is advice; the rules that must hold are checks in the repository, list
 - Run `powershell -NoProfile -ExecutionPolicy Bypass -File tools/check.ps1` before you open a pull request; the pre-push hook and Super Agent run the same command.
 - There is no CI, so the pre-push hook is the check that guards `master`: keep the hooks enabled (`tools/install-hooks.ps1`) and report the pre-push result in the pull request.
 - Follow the change and pull request flow in [CONTRIBUTING.md](CONTRIBUTING.md).
+- When `SUPERAGENT2_HUB_VERIFIES=1` is set (Super Agent workers whose pull request the hub fully verifies), the command runs a quick subset and the pre-push hook skips the full check after the client data guard; `-Full` forces the full run, and the pull request then names the mode that ran instead of a pre-push result.
+- A passing full check on a clean tree records the tree hash of `HEAD` inside the git directory, and the pre-push hook skips its own full run when every pushed commit has a recorded tree, so the same content is never fully checked twice.
+- The check command activates the repository hooks in a clone that has none (`core.hooksPath = .githooks`) and only prints a line when `core.hooksPath` points elsewhere.
 
 ## Read before you change
 

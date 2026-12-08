@@ -842,3 +842,20 @@ Keeping a dot until its own command runs again means a passing `PCsyncSrf` does 
 **Other options:** Any command deleting every check dot on the panels it was given; leaving dots until the user deletes them; keeping the `PCbake Issues` layer for PCbake only; marking only problem panels and not already-configured `PCcrvTemplate` panels.
 
 **Status:** current
+
+### 2026-12-08 — Quick check mode for hub-verified workers, and one full check per content
+
+**Chosen:** `tools/check.ps1` runs a quick subset when `SUPERAGENT2_HUB_VERIFIES=1` is set and `-Full` is not given: the pinned SDK, the client data guard, the static checks, RepoCheck, the Debug build and the Debug smokes of the changed smoke projects (all smokes when plug-in or shared test code changed).
+`.superagent2/check.json` passes `-Full`, so the hub's gate is unchanged.
+The pre-push hook always runs the client data guard, and skips the full check when the variable is set or when every pushed commit's tree hash is in `check-passed` in the git directory, which only a passing full run on a clean tree writes.
+The check command also sets `core.hooksPath = .githooks` in a clone that has none and prints one line.
+The skips are a time saver, not a security boundary.
+
+**Why:** A Super Agent ticket ran the full check up to three times on the same commit, and the owner wants the same commit never fully checked twice, for workers, colleagues and other tools alike, enforced in code and not by prose.
+The record is keyed by the tree hash, so rewording a commit keeps it valid and any file change invalidates it.
+It lives in the git common directory so linked worktrees of one clone share it, it is never committed, and it keeps the last 20 trees so several branches can be pushed after one run each.
+Quick mode drops the Release configuration and unaffected smokes, because the hub's full run on the head decides the merge.
+
+**Other options:** Skipping the whole hook under the variable, which would drop the client data guard on a public repository; running every smoke in quick mode; storing the record in the working tree; keeping only one recorded tree.
+
+**Status:** current

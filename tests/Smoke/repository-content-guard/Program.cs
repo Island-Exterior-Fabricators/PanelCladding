@@ -142,6 +142,8 @@ internal static class Program
             File.Delete(Path.Combine(work, "check-fails.flag"));
             Require(Run(work, "git", withList, "push", "-q", "origin", "main").Code == 0, "A push was refused after tools/check.ps1 passed.");
 
+            VerifyCheckSkips(work, withList);
+
             Commit(work, withList, "a fictional note", true, null, ("notes.md", "ABC - Wireframe.3dm opened at C:\\Projects\\ABC"));
             Commit(work, withList, "a workbook", false, "project data file type", ("ABC - Report.xlsx", "x"));
             Commit(work, withList, "a private list name in a file", false, "private client list entry 1", ("notes.md", "Panels for the zorblax tower"));
@@ -172,6 +174,7 @@ internal static class Program
             Commit(work, withoutList, "a workbook without a private list", false, "project data file type", ("Other.xlsm", "x"));
 
             Console.WriteLine("[OK] pre-push runs tools/check.ps1 and refuses the push when it fails");
+            Console.WriteLine("[OK] pre-push skips the full check for a recorded tree or under SUPERAGENT2_HUB_VERIFIES, and still runs the guard");
             Console.WriteLine("[OK] hooks refuse workbooks, private list names (files, file names, messages, bypassed commits),");
             Console.WriteLine("     company folders, raw live output and new evidence images; they allow clean work and archive moves");
         }
@@ -179,6 +182,51 @@ internal static class Program
         {
             TryDelete(root);
         }
+    }
+
+    private static void VerifyCheckSkips(string work, Dictionary<string, string> environment)
+    {
+        string gitDirectory = Run(work, "git", environment, "rev-parse", "--absolute-git-dir").Output.Trim();
+        string record = Path.Combine(gitDirectory, "check-passed");
+        const string Skipped = "already passed on exactly this content";
+        const string StubFailed = "stub check failed";
+        string Tree() => Run(work, "git", environment, "rev-parse", "HEAD^{tree}").Output.Trim();
+
+        Commit(work, environment, "content that was not fully checked", true, null, ("unchecked.md", "fine"));
+        Write(work, "check-fails.flag", "x");
+        (int code, string output) = Run(work, "git", environment, "push", "-q", "origin", "main");
+        Require(code != 0 && output.Contains(StubFailed, StringComparison.Ordinal), "A push without a record skipped the full check:\n" + output);
+
+        File.WriteAllText(record, "0000000000000000000000000000000000000000\n");
+        (code, output) = Run(work, "git", environment, "push", "-q", "origin", "main");
+        Require(code != 0 && output.Contains(StubFailed, StringComparison.Ordinal), "A push with a mismatching record skipped the full check:\n" + output);
+
+        File.WriteAllText(record, "0000000000000000000000000000000000000000\n" + Tree() + "\n");
+        (code, output) = Run(work, "git", environment, "push", "origin", "main");
+        Require(code == 0 && output.Contains(Skipped, StringComparison.Ordinal), "A push of a recorded tree ran the full check:\n" + output);
+
+        Git(work, environment, "commit", "-q", "--allow-empty", "--no-verify", "-m", "Reworded, same files");
+        (code, output) = Run(work, "git", environment, "push", "origin", "main");
+        Require(code == 0 && output.Contains(Skipped, StringComparison.Ordinal), "A push with the same tree and a new commit ran the full check:\n" + output);
+
+        Commit(work, environment, "a file change after the record", true, null, ("after.md", "fine"));
+        (code, output) = Run(work, "git", environment, "push", "-q", "origin", "main");
+        Require(code != 0 && output.Contains(StubFailed, StringComparison.Ordinal), "A push with changed content skipped the full check:\n" + output);
+
+        var hub = new Dictionary<string, string>(environment) { ["SUPERAGENT2_HUB_VERIFIES"] = "1" };
+        (code, output) = Run(work, "git", hub, "push", "origin", "main");
+        Require(code == 0 && output.Contains("SUPERAGENT2_HUB_VERIFIES", StringComparison.Ordinal), "A push under SUPERAGENT2_HUB_VERIFIES did not skip the full check:\n" + output);
+
+        Write(work, "leak.md", "zorblax tower");
+        Git(work, environment, "add", "-A", "-f");
+        Git(work, environment, "commit", "-q", "--no-verify", "-m", "Bypassed commit");
+        (code, output) = Run(work, "git", hub, "push", "-q", "origin", "main");
+        Require(code != 0 && output.Contains("private client list entry 1", StringComparison.Ordinal), "The guard did not run under SUPERAGENT2_HUB_VERIFIES:\n" + output);
+        Git(work, environment, "reset", "-q", "--hard", "HEAD~1");
+
+        File.Delete(Path.Combine(work, "check-fails.flag"));
+        File.Delete(record);
+        Require(Run(work, "git", environment, "push", "-q", "origin", "main").Code == 0, "A push was refused after the record test.");
     }
 
     private static (int Code, string Output) Commit(string work, Dictionary<string, string> environment, string label, bool allowed,
@@ -242,7 +290,7 @@ internal static class Program
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
         };
         foreach (string argument in arguments) info.ArgumentList.Add(argument);
-        foreach (string name in info.Environment.Keys.Where(key => key.StartsWith("GIT_", StringComparison.OrdinalIgnoreCase)).ToList())
+        foreach (string name in info.Environment.Keys.Where(key => key.StartsWith("GIT_", StringComparison.OrdinalIgnoreCase) || key.Equals("SUPERAGENT2_HUB_VERIFIES", StringComparison.OrdinalIgnoreCase)).ToList())
             info.Environment.Remove(name);
         if (environment is not null)
             foreach ((string name, string value) in environment) info.Environment[name] = value;
