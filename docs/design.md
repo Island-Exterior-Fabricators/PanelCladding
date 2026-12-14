@@ -111,7 +111,7 @@ Assignment payloads left in `CW_1.09_FRAME_TYPE` by 1.2.0–1.2.4 are not read (
 | `PanelCladdingEditor.FrameConfigCodes` | JSON registry of frame-config code ↔ text | `Live/LivePanelFrameConfigCodes.cs` |
 | `PanelCladdingEditor.PNLFormat` | Mirror of the project's PNL format | `Live/LivePanelNamingFormat.cs` |
 | `PanelCladdingEditor.NamingConventionPath` | Optional override of the naming sheet path | `Live/LivePanelNamingConventionSync.cs` |
-| `PanelCladdingEditor.AutoAttributesOff` | Auto keys switched off by PCauto, `; `-separated in key order, or `none` for all on; absent means only `CW_6.02_UNIT_WEIGHT` is off (`DefaultOffKeys`) | `Svc/PanelCladdingAutoAttributeSettings.cs`, `Live/LivePanelAutoAttributes.cs` |
+| `PanelCladdingEditor.AutoAttributesOff` | Auto keys switched off by PCauto, `; `-separated in key order, or `none` for all on; absent means every switchable key is off (`Default`) | `Svc/PanelCladdingAutoAttributeSettings.cs`, `Live/LivePanelAutoAttributes.cs` |
 
 ## Grid and topology model
 
@@ -249,7 +249,7 @@ Registered once in `PanelCladdingEditorPlugin.OnLoad`; they are not commands.
   Writes happen on `RhinoApp.Idle` when no command runs, never during Undo, with quiet `ModifyAttributes`, and only for keys whose value differs (a `UD_PLANE` describing the same frame is kept).
   Scope: every non-reference panel in the panel branch, excluded layers included.
   The values pass through `PanelCladdingAutoAttributeSettings.Filter`, read once per document and idle pass from `PanelCladdingEditor.AutoAttributesOff`, so switched-off keys are never written; `UD_PLANE` is always on.
-  A document without that string uses `PanelCladdingAutoAttributeSettings.Default`, which switches off only `CW_6.02_UNIT_WEIGHT`.
+  A document without that string uses `PanelCladdingAutoAttributeSettings.Default`, which switches off every switchable key, so only `UD_PLANE` is refreshed until someone switches keys on in PCauto.
   PCauto writes that string and queues a full scan of the document, which runs when the command ends.
 - **Naming-convention sync**, above.
 - Per-document caches (PNL format, frame-config registry) are keyed by runtime serial number and dropped on `CloseDocument`; PCtemplatePNL clears them.

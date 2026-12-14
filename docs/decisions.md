@@ -810,7 +810,7 @@ Versions 1.4.3 and 1.4.4 ignore the unknown token `none` and read it as every ke
 
 **Other options:** Turning the weight off only in new documents; a second document string listing the keys switched on; storing an empty string for every key on, which the parser cannot tell apart from no saved choice.
 
-**Status:** current
+**Status:** superseded in part on 2026-12-14 by "Every switchable auto attribute is off by default"; the default is now all five switchable keys off, and the stored-choice rules stand
 
 ### 2026-12-02 — Project codes are three letters or digits
 
@@ -879,3 +879,21 @@ The signature of a panel in a millimetre document can change once when its conve
 **Other options:** Measuring from the Brep without snapping; snapping against the previously stored value; a threshold of 1/64 inch, which would also take values such as `291.751878"` that may be modelling slips but cannot be told from intent; changing Rhino's model tolerance; snapping only in the refresh and not in the signature.
 
 **Status:** current
+
+### 2026-12-14 — Every switchable auto attribute is off by default
+
+**Chosen:** In a model without the document string `PanelCladdingEditor.AutoAttributesOff`, `PanelCladdingAutoAttributeSettings.Default` switches off every key in `ToggleableKeys`: `CW_2.00_UNIT_DIMENSION`, `CW_2.01_UNIT_WIDTH`, `CW_2.02_UNIT_HEIGHT`, `CW_2.07_UNIT_AREA` and `CW_6.02_UNIT_WEIGHT`.
+`UD_PLANE` stays always on, so the background refresh still keeps the panel frame current.
+`DefaultOffKeys` is removed, because the default is now the whole toggleable list.
+A model that stores a choice keeps it unchanged, including `none` for every key on and any partial list.
+The `PCauto` dialog opens with every switch unticked in a model without a choice, and confirming without ticking anything serializes like the default, so the command writes nothing.
+The refresh message now names the keys the refresh actually keeps current instead of a fixed list.
+The storage key, its format and the command name are unchanged.
+
+**Why:** The owner wants no automatic width, height, dimension, area or weight refresh until someone turns the items on in `PCauto`, so a hand-entered size is never overwritten by a background pass.
+Changing only the default keeps every saved choice meaning what it meant, and the list of switched-off keys still leaves an auto key added later off by default as well.
+Existing models without a stored choice also stop refreshing the four keys that were on, because an absent string cannot be told from a never-configured model.
+
+**Other options:** Writing the all-off choice into new documents only; keeping `DefaultOffKeys` as a separate list that happens to equal the toggleable keys; leaving the refresh message unchanged.
+
+**Status:** current; supersedes the default of "The weight is off by default", which switched off only `CW_6.02_UNIT_WEIGHT`

@@ -20,17 +20,12 @@ public sealed class PanelCladdingAutoAttributeSettings
         PanelCladdingKeyService.PlaneKey
     });
 
-    public static IReadOnlyList<string> DefaultOffKeys { get; } = Array.AsReadOnly(new[]
-    {
-        PanelCladdingKeyService.UnitWeightKey
-    });
-
-    public static PanelCladdingAutoAttributeSettings Default { get; } = new(DefaultOffKeys);
-
     public static IReadOnlyList<string> ToggleableKeys { get; } = Array.AsReadOnly(
         PanelCladdingAutoAttributeService.Keys
             .Where(key => !AlwaysOnKeys.Contains(key, StringComparer.OrdinalIgnoreCase))
             .ToArray());
+
+    public static PanelCladdingAutoAttributeSettings Default { get; } = new(ToggleableKeys);
 
     public IReadOnlyList<string> DisabledKeys =>
         ToggleableKeys.Where(key => _disabled.Contains(key)).ToArray();

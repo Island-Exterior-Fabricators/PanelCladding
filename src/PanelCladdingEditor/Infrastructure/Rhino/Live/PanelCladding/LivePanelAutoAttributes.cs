@@ -128,7 +128,7 @@ internal static class LivePanelAutoAttributes
                 int updated = panels.Count(panel => TryRefresh(document, panel, settings, failures));
                 if (updated > 0)
                 {
-                    RhinoApp.WriteLine($"PanelCladdingEditor: unit dimension, area, weight and UD_PLANE refreshed on {updated} panel(s).");
+                    RhinoApp.WriteLine($"PanelCladdingEditor: {string.Join(", ", PanelCladdingAutoAttributeService.Keys.Where(settings.IsEnabled))} refreshed on {updated} panel(s).");
                 }
                 ReportFailures(failures);
             }
