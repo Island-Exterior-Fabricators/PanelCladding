@@ -82,7 +82,7 @@ Key numbers were reused across versions, so always match exact key names (for ex
 | `CW_1.03_ELEVATION`, `CW_1.04_LEVEL` | PCpid output | Elevation `N1`, `E2`…; level two digits relative to the first-floor row (`01`, `00`, `-01`) | `Domain/PanelCladdingPidModels.cs` |
 | `CW_4.<cc>_CLADDING_<c><R>` | Output only | One key per logical-cell representative, e.g. `CW_4.01_CLADDING_1A`; blank stored as one space. Never read, except that logic written before 1.2.4 (no materials) takes each root's material from it once | `PanelCladdingKeyService.GetCellKey`, `PanelCladdingSaveService.cs` |
 | `CW_1.08_FRAME_CONFIG` | Derived code | Code for the `UD_FRAME_CONFIG` text in the project's Frame-Config format (default `AA`) | `Live/LivePanelFrameConfigCodes.cs` |
-| `CW_2.00_UNIT_DIMENSION`, `CW_2.01_UNIT_WIDTH`, `CW_2.02_UNIT_HEIGHT`, `CW_2.07_UNIT_AREA`, `CW_6.02_UNIT_WEIGHT` | Derived (auto) | `<w>x<h>` and `F5` model units; area `F3` + ` sqf`; weight = PSF leading number × area, `F3`, or `" "` without PSF | `Svc/PanelCladdingAutoAttributeService.cs` |
+| `CW_2.00_UNIT_DIMENSION`, `CW_2.01_UNIT_WIDTH`, `CW_2.02_UNIT_HEIGHT`, `CW_2.07_UNIT_AREA`, `CW_6.02_UNIT_WEIGHT` | Derived (auto) | `<w>x<h>` and `F5` model units, each measured from the trimmed Brep and snapped to the nearest 1/32 inch when within 0.001 inch of it (kept as measured otherwise); area `F3` + ` sqf`; weight = PSF leading number × area, `F3`, or `" "` without PSF | `Svc/PanelCladdingAutoAttributeService.cs`, `Svc/PanelDimensionSnapping.cs` |
 | `UD_PLANE` | Derived, read by all | `{ox, oy, oz};{xx,xy,xz};{yx,yy,yz}`, 6 decimals: Z out of the facade, Y world-up in plane, X = Y×Z, origin lower-left. Kept current by the auto attributes; every command reads the stored frame first so all share one frame | `Svc/PanelCladdingPlaneFormat.cs`, `Infrastructure/Rhino/LivePanelPlane.cs` |
 | Object name | Derived | `ShortName(CID)`: the CID without `CID-<CODE>-`, e.g. `N2-05-05_C` | `PanelCladdingCidService.ShortName` |
 
@@ -111,7 +111,7 @@ Assignment payloads left in `CW_1.09_FRAME_TYPE` by 1.2.0–1.2.4 are not read (
 | `PanelCladdingEditor.FrameConfigCodes` | JSON registry of frame-config code ↔ text | `Live/LivePanelFrameConfigCodes.cs` |
 | `PanelCladdingEditor.PNLFormat` | Mirror of the project's PNL format | `Live/LivePanelNamingFormat.cs` |
 | `PanelCladdingEditor.NamingConventionPath` | Optional override of the naming sheet path | `Live/LivePanelNamingConventionSync.cs` |
-| `PanelCladdingEditor.AutoAttributesOff` | Auto keys switched off by PCauto, `; `-separated in key order, or `none` for all on; absent means only `CW_6.02_UNIT_WEIGHT` is off (`DefaultOffKeys`) | `Svc/PanelCladdingAutoAttributeSettings.cs`, `Live/LivePanelAutoAttributes.cs` |
+| `PanelCladdingEditor.AutoAttributesOff` | Auto keys switched off by PCauto, `; `-separated in key order, or `none` for all on; absent means every switchable key is off (`Default`) | `Svc/PanelCladdingAutoAttributeSettings.cs`, `Live/LivePanelAutoAttributes.cs` |
 
 ## Grid and topology model
 
@@ -226,6 +226,7 @@ Managed objects are generated from panel attributes by PCbake and read back by P
 1. **Adapter** (`UI/*Command.cs`): requires a saved active document, selects objects, composes services and passes `doc.Path` and object ids.
 2. **Read**: the `Live/` service resolves `RhinoDoc.ActiveDoc` and requires its path to equal the passed path (`FILE_NOT_ACTIVE`, `ACTIVE_DOC_UNSAVED`), then builds Domain snapshots.
    `LivePanelCladdingRepository.ReadLayout` measures the panel in its frame and parses keys.
+   Width and height are the extent of the trimmed Brep outer loops along the frame's X and Y axes, snapped by `PanelDimensionSnapping`; only a Brep without usable outer loops falls back to the render-mesh extent, which is still snapped.
 3. **Plan**: a pure `Svc/` planner validates the whole batch and returns writes/deletes.
    Nothing is mutated when any panel fails (PCcreate, PCsync and PCbake instead report per-panel issues, skip those panels and select them; PCbake also marks them with dots).
 4. **Prepare**: proposed `ObjectAttributes` are duplicates of the originals with the plan applied, then `LivePanelCladdingCidService.Normalize`: rename `CW_9.xx` to `UD_` keys, lowercase the role, write canonical `UD_FRAME_CONFIG` and its `CW_1.08` code, rewrite the panel CID and name.
@@ -248,7 +249,7 @@ Registered once in `PanelCladdingEditorPlugin.OnLoad`; they are not commands.
   Writes happen on `RhinoApp.Idle` when no command runs, never during Undo, with quiet `ModifyAttributes`, and only for keys whose value differs (a `UD_PLANE` describing the same frame is kept).
   Scope: every non-reference panel in the panel branch, excluded layers included.
   The values pass through `PanelCladdingAutoAttributeSettings.Filter`, read once per document and idle pass from `PanelCladdingEditor.AutoAttributesOff`, so switched-off keys are never written; `UD_PLANE` is always on.
-  A document without that string uses `PanelCladdingAutoAttributeSettings.Default`, which switches off only `CW_6.02_UNIT_WEIGHT`.
+  A document without that string uses `PanelCladdingAutoAttributeSettings.Default`, which switches off every switchable key, so only `UD_PLANE` is refreshed until someone switches keys on in PCauto.
   PCauto writes that string and queues a full scan of the document, which runs when the command ends.
 - **Naming-convention sync**, above.
 - Per-document caches (PNL format, frame-config registry) are keyed by runtime serial number and dropped on `CloseDocument`; PCtemplatePNL clears them.

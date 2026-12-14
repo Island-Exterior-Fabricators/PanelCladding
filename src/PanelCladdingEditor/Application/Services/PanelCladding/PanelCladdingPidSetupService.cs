@@ -40,7 +40,7 @@ public sealed class PanelCladdingPidSetupService
     });
 
     public OperationResponse<IReadOnlyDictionary<string, string>> CreateWrites(
-        PanelCladdingPidAssignment assignment, PanelCladdingPidPanel panel)
+        PanelCladdingPidAssignment assignment, PanelCladdingPidPanel panel, double modelUnitsPerInch = 1d)
     {
         if (assignment.ObjectId != panel.ObjectId || panel.Bounds.Count < 4 ||
             !Finite(panel.Normal) || panel.Bounds.Any(p => !Finite(p)))
@@ -56,7 +56,8 @@ public sealed class PanelCladdingPidSetupService
         var origin = panel.Bounds[0];
         var relative = panel.Bounds.Select(p => new PanelPoint3(p.X - origin.X, p.Y - origin.Y, p.Z - origin.Z)).ToArray();
         double Extent(PanelPoint3 axis) => relative.Max(p => Dot(p, axis)) - relative.Min(p => Dot(p, axis));
-        double width = Extent(right), height = Extent(up);
+        double width = PanelDimensionSnapping.Snap(Extent(right), modelUnitsPerInch);
+        double height = PanelDimensionSnapping.Snap(Extent(up), modelUnitsPerInch);
         if (!double.IsFinite(width) || !double.IsFinite(height) || width <= 0 || height <= 0)
             return Fail(panel, "Panel dimensions must be finite and positive.");
 

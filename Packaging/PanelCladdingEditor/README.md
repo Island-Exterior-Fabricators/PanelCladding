@@ -73,7 +73,7 @@ PCpid reserves Definition A, moving existing definitions down (adding `E`, `F`, 
 The former JSON frame configuration and `flat`/`corner_parent`/`corner_child` values must be migrated.
 
 Since 1.2.3 the plug-in keeps these values current on every panel of `<PROJECT>-IEF-Wireframe::Surfaces - PNL` and its sublayers (it replaces the AutoATT script; the `AUTO_panel=1` mark is no longer needed and is left as it is).
-Every value except `CW_6.02_UNIT_WEIGHT` is on by default (the weight is off by default since 1.4.5), and `PCauto` switches single values off or on (below):
+Every value except `UD_PLANE` is off by default (only the weight was off by default from 1.4.5), and `PCauto` switches single values on or off (below):
 
 | Attribute | Value (90 × 305 in panel, `CW_6.01_PSF` = 85) |
 | --- | --- |
@@ -81,7 +81,7 @@ Every value except `CW_6.02_UNIT_WEIGHT` is on by default (the weight is off by 
 | `CW_2.01_UNIT_WIDTH` | `90.00000` (model units) |
 | `CW_2.02_UNIT_HEIGHT` | `305.00000` (model units) |
 | `CW_2.07_UNIT_AREA` | `190.625 sqf` (surface area in square feet) |
-| `CW_6.02_UNIT_WEIGHT` | `16203.125` (`CW_6.01` × area; blank without a numeric `CW_6.01`; off by default, switched on with `PCauto`) |
+| `CW_6.02_UNIT_WEIGHT` | `16203.125` (`CW_6.01` × area; blank without a numeric `CW_6.01`; off by default like the other four, switched on with `PCauto`) |
 | `UD_PLANE` | `{x, y, z};{1,0,0};{0,0,1}` (since 1.2.5) |
 
 `UD_PLANE` is the panel frame every command uses: Z points out of the facade (the front face normal), Y is up and X is right seen from outside; the origin is the panel's lower-left corner.
@@ -89,6 +89,8 @@ Curved panels use their best-fit plane.
 A stored value that describes the same frame (origin within the document tolerance, same axes) is kept as written.
 
 Width and height are the same measurement `PCeditor` and `PCsyncSrf` use.
+They are measured from the trimmed Brep boundary along the panel's own width and height directions, and a value within 0.001 in of a 1/32 in step is set to that step, so modelling noise such as `106.49988` or `120.00002` is stored as `106.50000` or `120.00000`.
+Values farther than 0.001 in from the grid, such as `171.37037`, are kept as measured.
 Values refresh after a panel is added, copied, edited or moved onto the branch, after `CW_6.01` changes, and for all panels when a model opens (which marks the model modified if any value changed).
 The refresh runs when no command is active and is not a separate Undo step; Undo restores the previous values.
 
@@ -96,7 +98,7 @@ The refresh runs when no command is active and is not a separate Undo step; Undo
 A value switched off is no longer refreshed and keeps whatever text it has, so it can be filled by hand.
 `UD_PLANE` is shown but always on, because every command reads the stored frame and a stale frame would place managed geometry wrongly.
 The choice is saved in the model, in the document string `PanelCladdingEditor.AutoAttributesOff` (the switched-off keys, separated by `; `, or `none` when every value is on), so everyone who opens the model works with the same switches.
-A model without that string has never had a choice saved, and there every value is on except `CW_6.02_UNIT_WEIGHT`, which keeps whatever text it has until someone switches it on.
+A model without that string has never had a choice saved, and there every value except `UD_PLANE` is off and keeps whatever text it has until someone switches it on.
 After Save the plug-in refreshes the values that are on, on every panel, when the command ends.
 The switches apply only to this background refresh: `PCcreate`, `PCpid`, `PCsyncSrf`, `PCsyncCrv` and the `PCeditor` save still write the width, height and dimension they measure.
 `PCreport` checks the grid offsets against the stored width and height, so a hand-filled size that differs from the panel can show up there as unreadable data.

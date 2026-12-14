@@ -77,7 +77,8 @@ public sealed class LivePanelCladdingPidService : ILivePanelCladdingPidService
             foreach (var assignment in planned.Data.Panels)
             {
                 if (!selectedIds.Contains(assignment.ObjectId)) return Fail("A planned write is outside the update selection.");
-                var setup = _setup.CreateWrites(assignment, snapshotsById[assignment.ObjectId]);
+                var setup = _setup.CreateWrites(
+                    assignment, snapshotsById[assignment.ObjectId], LivePanelCladdingRepository.ModelUnitsPerInch(document));
                 if (!setup.Success || setup.Data is null) return OperationResponse<PanelCladdingPidResult>.Fail(setup.Message);
                 var panel = document.Objects.FindId(assignment.ObjectId)!;
                 var ordered = new LivePanelCladdingPointOrderService().Prepare((Brep)panel.Geometry, document.ModelAbsoluteTolerance);
