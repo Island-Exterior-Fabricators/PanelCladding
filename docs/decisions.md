@@ -859,3 +859,23 @@ Quick mode drops the Release configuration and unaffected smokes, because the hu
 **Other options:** Skipping the whole hook under the variable, which would drop the client data guard on a public repository; running every smoke in quick mode; storing the record in the working tree; keeping only one recorded tree.
 
 **Status:** current
+
+### 2026-12-14 — Panel width and height are measured from the Brep and snapped to the 1/32 inch grid
+
+**Chosen:** `LivePanelCladdingRepository` measures a panel's width and height as the extent of the trimmed Brep's outer loops along the panel frame's X and Y axes, not from the render mesh.
+The result goes through `PanelDimensionSnapping`: the value is converted to inches, the nearest 1/32 inch step is found, and when the value lies within 0.001 inch of that step the step is used; otherwise the measured value is kept.
+The comparison is between the new measurement and the nearest step, never against the stored text, so a real change from `106 1/2"` to `106 17/32"` is still written.
+The snapped value is used for the width, height and dimension user text, the type signature, the PCpid writes and the layout that the editor, the workbook and PCsync read.
+Only a Brep without usable outer loops falls back to the mesh extent, which is snapped the same way.
+Rhino's model tolerance is unchanged, and `Changes` keeps comparing the written text exactly, because snapped values already make the text stable; the tolerance comparison stays only for `UD_PLANE`.
+
+**Why:** The live refresh rewrote a stored `106.50000"` as `106.49988"`, because render mesh vertices are single precision and lose about 0.00012" at coordinates of 2,000 to 3,000 inches, and the owner's re-entered value did not stick.
+The Brep of the same panel measures `106.50000000221"`, but modelling noise such as `120.00002"` and `59.99998"` sits in the Brep as well, so a better measurement alone does not fix it.
+A read-only survey of a real project with 807 panels found the largest error from a 1/32" step at about 0.00022" and the next distance up at about 0.0019", with nothing between them, so 0.001" separates noise from deliberate sizes such as `171.370370"`, `192.629630"` and `93.458333"`.
+With the rule the first refresh rewrites 93 of the 807 panels, each by at most 0.001", almost all onto clean grid values.
+Snapping before the type signature means `120"` and `120.00002"` fall in one group and leave no gap in the PNL sequence.
+The signature of a panel in a millimetre document can change once when its converted size was a few bits off a grid value.
+
+**Other options:** Measuring from the Brep without snapping; snapping against the previously stored value; a threshold of 1/64 inch, which would also take values such as `291.751878"` that may be modelling slips but cannot be told from intent; changing Rhino's model tolerance; snapping only in the refresh and not in the signature.
+
+**Status:** current

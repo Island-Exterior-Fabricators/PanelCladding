@@ -52,10 +52,11 @@ public sealed class PanelCladdingTypeSignatureService
 
         var payload = new StringBuilder();
         double unitScale = layout.ModelUnitScaleToMillimeters;
+        double unitsPerInch = PanelDimensionSnapping.ModelUnitsPerInch(unitScale);
         payload.Append("v=4|size=")
-            .Append(FormatNumber(layout.Width * unitScale))
+            .Append(FormatNumber(PanelDimensionSnapping.Snap(layout.Width, unitsPerInch) * unitScale))
             .Append(',')
-            .Append(FormatNumber(layout.Height * unitScale))
+            .Append(FormatNumber(PanelDimensionSnapping.Snap(layout.Height, unitsPerInch) * unitScale))
             .Append("|h=");
         AppendOffsets(payload, layout.HorizontalOffsets.Select(value => value * unitScale));
         payload.Append("|v=");

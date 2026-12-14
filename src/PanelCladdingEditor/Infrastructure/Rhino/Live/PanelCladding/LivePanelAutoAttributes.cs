@@ -206,7 +206,8 @@ internal static class LivePanelAutoAttributes
         };
         if (brep is null) return false;
 
-        var measured = LivePanelCladdingRepository.MeasurePanel(brep, document.ModelAbsoluteTolerance);
+        var measured = LivePanelCladdingRepository.MeasurePanel(
+            brep, document.ModelAbsoluteTolerance, LivePanelCladdingRepository.ModelUnitsPerInch(document));
         using AreaMassProperties? mass = AreaMassProperties.Compute(brep, true, false, false, false);
         if (!measured.Success || mass is null || !double.IsFinite(mass.Area)) return false;
         double feet = RhinoMath.UnitScale(document.ModelUnitSystem, UnitSystem.Feet);

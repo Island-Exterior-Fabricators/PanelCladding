@@ -8,12 +8,16 @@ using PanelCladdingEditor.Application.Interfaces;
 using PanelCladdingEditor.Application.Services.PanelCladding;
 using PanelCladdingEditor.Contracts.Responses;
 using PanelCladdingEditor.Domain.Models.PanelCladding;
+using BoundingBox = rhinocommon::Rhino.Geometry.BoundingBox;
 using Brep = rhinocommon::Rhino.Geometry.Brep;
+using BrepFace = rhinocommon::Rhino.Geometry.BrepFace;
+using Curve = rhinocommon::Rhino.Geometry.Curve;
 using Mesh = rhinocommon::Rhino.Geometry.Mesh;
 using MeshingParameters = rhinocommon::Rhino.Geometry.MeshingParameters;
 using Plane = rhinocommon::Rhino.Geometry.Plane;
 using PlaneFitResult = rhinocommon::Rhino.Geometry.PlaneFitResult;
 using Point3d = rhinocommon::Rhino.Geometry.Point3d;
+using Polyline = rhinocommon::Rhino.Geometry.Polyline;
 using RhinoDoc = rhinocommon::Rhino.RhinoDoc;
 using RhinoMath = rhinocommon::Rhino.RhinoMath;
 using RhinoObject = rhinocommon::Rhino.DocObjects.RhinoObject;
@@ -242,8 +246,7 @@ public sealed partial class LivePanelCladdingRepository : ILivePanelCladdingRepo
             return OperationResponse<PanelCladdingLayout>.Fail(localMeshResponse.Message);
         }
         LocalMesh local = localMeshResponse.Data;
-        double width = local.XMax - local.XMin;
-        double height = local.YMax - local.YMin;
+        (double width, double height) = MeasureExtent(brep, local, ModelUnitsPerInch(document));
         if (width <= document.ModelAbsoluteTolerance || height <= document.ModelAbsoluteTolerance)
         {
             return OperationResponse<PanelCladdingLayout>.Fail("PANEL_CLADDING_PANEL_EXTENT_INVALID");
@@ -329,8 +332,7 @@ public sealed partial class LivePanelCladdingRepository : ILivePanelCladdingRepo
             return OperationResponse<PanelCladdingMatchPanelSnapshot>.Fail(localMeshResponse.Message);
         }
         LocalMesh local = localMeshResponse.Data;
-        double width = local.XMax - local.XMin;
-        double height = local.YMax - local.YMin;
+        (double width, double height) = MeasureExtent(brep, local, ModelUnitsPerInch(document));
         if (width <= document.ModelAbsoluteTolerance || height <= document.ModelAbsoluteTolerance)
         {
             return OperationResponse<PanelCladdingMatchPanelSnapshot>.Fail(
@@ -387,7 +389,8 @@ public sealed partial class LivePanelCladdingRepository : ILivePanelCladdingRepo
             });
     }
 
-    internal static OperationResponse<(double Width, double Height, PanelPlaneFrame Plane)> MeasurePanel(Brep brep, double tolerance)
+    internal static OperationResponse<(double Width, double Height, PanelPlaneFrame Plane)> MeasurePanel(
+        Brep brep, double tolerance, double modelUnitsPerInch)
     {
         OperationResponse<LocalMesh> local;
         try
@@ -402,11 +405,63 @@ public sealed partial class LivePanelCladdingRepository : ILivePanelCladdingRepo
         {
             return OperationResponse<(double Width, double Height, PanelPlaneFrame Plane)>.Fail(local.Message);
         }
-        double width = local.Data.XMax - local.Data.XMin;
-        double height = local.Data.YMax - local.Data.YMin;
+        (double width, double height) = MeasureExtent(brep, local.Data, modelUnitsPerInch);
         return width <= tolerance || height <= tolerance
             ? OperationResponse<(double Width, double Height, PanelPlaneFrame Plane)>.Fail("PANEL_CLADDING_PANEL_EXTENT_INVALID")
             : OperationResponse<(double Width, double Height, PanelPlaneFrame Plane)>.Ok((width, height, local.Data.Frame));
+    }
+
+    internal static double ModelUnitsPerInch(RhinoDoc document) =>
+        RhinoMath.UnitScale(UnitSystem.Inches, document.ModelUnitSystem);
+
+    private static (double Width, double Height) MeasureExtent(Brep brep, LocalMesh local, double modelUnitsPerInch)
+    {
+        var frame = new Plane(
+            new Point3d(local.Frame.Origin.X, local.Frame.Origin.Y, local.Frame.Origin.Z),
+            new Vector3d(local.Frame.XAxis.X, local.Frame.XAxis.Y, local.Frame.XAxis.Z),
+            new Vector3d(local.Frame.YAxis.X, local.Frame.YAxis.Y, local.Frame.YAxis.Z));
+        double width = local.XMax - local.XMin;
+        double height = local.YMax - local.YMin;
+        if (frame.IsValid && TryMeasureBoundary(brep, frame, out double boundaryWidth, out double boundaryHeight))
+        {
+            width = boundaryWidth;
+            height = boundaryHeight;
+        }
+        return (PanelDimensionSnapping.Snap(width, modelUnitsPerInch), PanelDimensionSnapping.Snap(height, modelUnitsPerInch));
+    }
+
+    private static bool TryMeasureBoundary(Brep brep, Plane frame, out double width, out double height)
+    {
+        width = 0d;
+        height = 0d;
+        double minX = double.MaxValue, maxX = double.MinValue, minY = double.MaxValue, maxY = double.MinValue;
+        foreach (BrepFace face in brep.Faces)
+        {
+            using Curve? loop = face.OuterLoop?.To3dCurve();
+            if (loop is null || !loop.IsValid) return false;
+            if (loop.TryGetPolyline(out Polyline polyline))
+            {
+                foreach (Point3d point in polyline)
+                {
+                    Vector3d delta = point - frame.Origin;
+                    double x = delta * frame.XAxis, y = delta * frame.YAxis;
+                    minX = Math.Min(minX, x);
+                    maxX = Math.Max(maxX, x);
+                    minY = Math.Min(minY, y);
+                    maxY = Math.Max(maxY, y);
+                }
+                continue;
+            }
+            BoundingBox box = loop.GetBoundingBox(frame);
+            if (!box.IsValid) return false;
+            minX = Math.Min(minX, box.Min.X);
+            maxX = Math.Max(maxX, box.Max.X);
+            minY = Math.Min(minY, box.Min.Y);
+            maxY = Math.Max(maxY, box.Max.Y);
+        }
+        width = maxX - minX;
+        height = maxY - minY;
+        return double.IsFinite(width) && double.IsFinite(height) && width > 0d && height > 0d;
     }
 
     private static OperationResponse<LocalMesh> BuildLocalMesh(Brep brep, double tolerance, string? storedPlane)
