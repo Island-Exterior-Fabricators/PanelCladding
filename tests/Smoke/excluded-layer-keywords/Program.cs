@@ -6,7 +6,8 @@ namespace ExcludedLayerKeywordsSmoke;
 internal static class Program
 {
     private const string PanelBranch = "ABC-IEF-Wireframe::Surfaces - PNL";
-    private const string CurveBranch = "ABC-IEF-Wireframe::Curves - PNL";
+    private const string CurveBranch = "Reference::Curves - STEP";
+    private const string LegacyCurveBranch = "ABC-IEF-Wireframe::Curves - PNL";
 
     private static int Main()
     {
@@ -69,9 +70,10 @@ internal static class Program
         Require(autoAttributes.Contains("PanelCladdingExtrusionPlanningService.IsPanelBranchPath(layerPath, project)", StringComparison.Ordinal) &&
                 !autoAttributes.Contains("IsPanelLayerPath", StringComparison.Ordinal),
             "The auto attributes must refresh the whole panel branch, excluded sublayers included.");
-        Require(!PanelCladdingSpawnPlanningService.IsManagedExtrusionLayerPath(CurveBranch + "::Curves - Not in Scope", "ABC") &&
-                PanelCladdingSpawnPlanningService.IsManagedExtrusionLayerPath(CurveBranch + "::Curves - WT_01", "ABC"),
-            "Managed curve scope must skip excluded layers only.");
+        Require(!PanelCladdingSpawnPlanningService.IsManagedExtrusionLayerPath(CurveBranch + "::Curves - Not in Scope") &&
+                PanelCladdingSpawnPlanningService.IsManagedExtrusionLayerPath(CurveBranch + "::Curves - WT_01") &&
+                !PanelCladdingSpawnPlanningService.IsManagedExtrusionLayerPath(LegacyCurveBranch + "::Curves - WT_01"),
+            "Managed curve scope must skip excluded layers and the old Curves - PNL branch.");
         Console.WriteLine("[OK] panel and managed-curve scopes skip excluded layers; auto attributes cover the whole panel branch");
     }
 

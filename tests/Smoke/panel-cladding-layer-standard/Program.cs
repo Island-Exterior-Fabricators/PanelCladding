@@ -11,7 +11,8 @@ internal static class Program
 {
     private const string Root = "ABC-IEF-Wireframe";
     private const string PanelBranch = Root + "::Surfaces - PNL";
-    private const string CurveBranch = Root + "::Curves - PNL";
+    private const string LegacyCurveBranch = Root + "::Curves - PNL";
+    private const string CurveRoot = "Reference::Curves - STEP";
     private const string StepRoot = "Reference::Surfaces - STEP";
 
     private static void Main()
@@ -76,11 +77,11 @@ internal static class Program
             "With a file project only its root counts; without one any project root does.");
         Require(PanelCladdingPidPlanningService.IsPanelLayerPath(panel, "ABC") && !PanelCladdingPidPlanningService.IsPanelLayerPath(otherPanel, "ABC") &&
                 PanelCladdingPidPlanningService.IsPanelLayerPath(otherPanel, "") &&
-                PanelCladdingSpawnPlanningService.IsManagedExtrusionLayerPath(Root + "::Curves - PNL::Curves - WT_01", "ABC") &&
-                !PanelCladdingSpawnPlanningService.IsManagedExtrusionLayerPath("QRS-IEF-Wireframe::Curves - PNL::Curves - WT_01", "ABC"),
-            "Panel and managed-curve scopes follow the file's project.");
-        Require(PanelCladdingExtrusionPlanningService.ResolveCurveLayerPath(panel, "ABC").Data == Root + "::Curves - PNL::Curves - WT_01",
-            "Curves of a ABC panel go to ABC-IEF-Wireframe::Curves - PNL.");
+                PanelCladdingSpawnPlanningService.IsManagedExtrusionLayerPath(CurveRoot + "::Curves - WT_01") &&
+                !PanelCladdingSpawnPlanningService.IsManagedExtrusionLayerPath(LegacyCurveBranch + "::Curves - WT_01"),
+            "Panel scope follows the file's project; managed curves live under Reference::Curves - STEP.");
+        Require(PanelCladdingExtrusionPlanningService.ResolveCurveLayerPath(panel, "ABC").Data == CurveRoot + "::Curves - WT_01",
+            "Curves of a ABC panel go to Reference::Curves - STEP.");
         OperationResponse<string> foreign = PanelCladdingExtrusionPlanningService.ResolveCurveLayerPath(otherPanel, "ABC");
         Require(!foreign.Success && foreign.Message.Contains(PanelBranch + "::Surfaces - <type>", StringComparison.Ordinal),
             "A panel under another project's root is rejected with the expected ABC layer: " + foreign.Message);
@@ -110,7 +111,7 @@ internal static class Program
         }
         foreach (string path in new[]
                  {
-                     "", Root, Root + "::Surfaces - PNL-Old::Surfaces - WT_01", CurveBranch + "::Curves - WT_01",
+                     "", Root, Root + "::Surfaces - PNL-Old::Surfaces - WT_01", LegacyCurveBranch + "::Curves - WT_01",
                      Root + "::Surfaces - GLS::GLS-001", Root + "::Other::Surfaces - PNL",
                      "Other::" + PanelBranch, StepRoot + "::Surfaces - GLS::GLS-001",
                      "01_CW Panels::Surfaces-PNL::WT-01", "-IEF-Wireframe::Surfaces - PNL::Surfaces - WT_01",
@@ -128,18 +129,21 @@ internal static class Program
         foreach (LayerPair pair in fixture.PanelCurveLayerPairs)
         {
             string resolved = Required(PanelCladdingExtrusionPlanningService.ResolveCurveLayerPath(pair.PanelLayer), pair.PanelLayer);
-            Require(resolved == pair.CurveLayer,
-                $"{pair.PanelLayer} resolved to {resolved}; the live document hosts its {pair.PidCount} panels' curves on {pair.CurveLayer}.");
-            Require(fixture.Layers.Contains(resolved), "Resolved curve layer must already exist in ABC: " + resolved);
+            Require(pair.CurveLayer.StartsWith(LegacyCurveBranch + "::", StringComparison.Ordinal) &&
+                    fixture.Layers.Contains(pair.CurveLayer),
+                "The fixture records the old Curves - PNL layer of each pair: " + pair.CurveLayer);
+            string expected = CurveRoot + pair.CurveLayer[LegacyCurveBranch.Length..];
+            Require(resolved == expected,
+                $"{pair.PanelLayer} resolved to {resolved}; its {pair.PidCount} panels' curves now go to {expected}.");
         }
 
         (string Panel, string Curve)[] cases =
         {
-            (PanelBranch + "::Surfaces - WT_08 (SB)", CurveBranch + "::Curves - WT_08 (SB)"),
-            ("QRS-IEF-Wireframe::Surfaces - PNL::Surfaces - WT_02", "QRS-IEF-Wireframe::Curves - PNL::Curves - WT_02"),
-            (PanelBranch + "::Surfaces - Tower A::Surfaces - WT_09", CurveBranch + "::Curves - Tower A::Curves - WT_09"),
-            (PanelBranch + "::WT-04", CurveBranch + "::WT-04"),
-            ("abc-ief-wireframe::surfaces - pnl::surfaces - WT_01", "abc-ief-wireframe::Curves - PNL::Curves - WT_01")
+            (PanelBranch + "::Surfaces - WT_08 (SB)", CurveRoot + "::Curves - WT_08 (SB)"),
+            ("QRS-IEF-Wireframe::Surfaces - PNL::Surfaces - WT_02", CurveRoot + "::Curves - WT_02"),
+            (PanelBranch + "::Surfaces - Tower A::Surfaces - WT_09", CurveRoot + "::Curves - Tower A::Curves - WT_09"),
+            (PanelBranch + "::WT-04", CurveRoot + "::WT-04"),
+            ("abc-ief-wireframe::surfaces - pnl::surfaces - WT_01", CurveRoot + "::Curves - WT_01")
         };
         foreach ((string panel, string curve) in cases)
         {
@@ -153,7 +157,8 @@ internal static class Program
         foreach (string unsupported in new[]
                  {
                      "01_CW Panels::Surfaces-PNL::WT-04", Root + "::Surfaces - GLS::GLS-001",
-                     CurveBranch + "::Curves - WT_01", "Other::" + PanelBranch + "::Surfaces - WT_01"
+                     LegacyCurveBranch + "::Curves - WT_01", CurveRoot + "::Curves - WT_01",
+                     "Other::" + PanelBranch + "::Surfaces - WT_01"
                  })
         {
             OperationResponse<string> response = PanelCladdingExtrusionPlanningService.ResolveCurveLayerPath(unsupported);
@@ -162,15 +167,24 @@ internal static class Program
                     response.Message.Contains(PanelCladdingExtrusionPlanningService.PanelSurfaceLayerPattern, StringComparison.Ordinal),
                 "Unsupported panel layer must fail with the expected pattern: " + unsupported);
         }
-        Console.WriteLine("[OK] Surfaces - <type> panels route curves to Curves - <type> under their own project root");
+        Console.WriteLine("[OK] Surfaces - <type> panels route curves to Reference::Curves - STEP::Curves - <type>");
     }
 
     private static void VerifyManagedScopes(Fixture fixture)
     {
+        string[] legacyCurveLayers = fixture.Layers.Where(path =>
+            path == LegacyCurveBranch || path.StartsWith(LegacyCurveBranch + "::", StringComparison.Ordinal)).ToArray();
         string[] curveLayers = fixture.Layers.Where(PanelCladdingSpawnPlanningService.IsManagedExtrusionLayerPath).ToArray();
-        Require(curveLayers.Length == 18 && curveLayers.All(path =>
-                path == CurveBranch || path.StartsWith(CurveBranch + "::", StringComparison.Ordinal)),
-            "Managed curve scope must be exactly the ABC Curves - PNL subtree: " + string.Join(", ", curveLayers));
+        Require(legacyCurveLayers.Length == 18 && curveLayers.Length == 0,
+            "The ABC Curves - PNL subtree must not be managed: " + string.Join(", ", curveLayers));
+        foreach (string path in new[]
+                 {
+                     CurveRoot, CurveRoot + "::Curves - WT_01", CurveRoot + "::Curves - Tower A::Curves - WT_09",
+                     "reference::curves - step::Curves - WT_02"
+                 })
+        {
+            Require(PanelCladdingSpawnPlanningService.IsManagedExtrusionLayerPath(path), "Include curve scope: " + path);
+        }
         string[] stepLayers = fixture.Layers.Where(PanelCladdingSpawnPlanningService.IsManagedSurfaceLayerPath).ToArray();
         Require(stepLayers.Length == 21 && stepLayers.All(path =>
                 path == StepRoot || path.StartsWith(StepRoot + "::", StringComparison.Ordinal)),
@@ -191,20 +205,21 @@ internal static class Program
         foreach (string path in new[]
                  {
                      "", Root, Root + "::Curves - PNL Detail::Curves - WT_01", "02_CW Extrusions::Curves-PNL::WT-04",
-                     "Reference::Curves - PNL", PanelBranch + "::Surfaces - WT_04"
+                     "Reference::Curves - PNL", PanelBranch + "::Surfaces - WT_04", LegacyCurveBranch,
+                     LegacyCurveBranch + "::Curves - WT_01", "QRS-IEF-Wireframe::Curves - PNL::Curves - WT_02",
+                     "Reference::Curves - STEP Detail::Curves - WT_01", "Other::" + CurveRoot,
+                     CurveRoot + "::Curves - Not in Scope", StepRoot + "::Surfaces - GLS::GLS-001"
                  })
         {
             Require(!PanelCladdingSpawnPlanningService.IsManagedExtrusionLayerPath(path), "Exclude curve scope: " + path);
         }
-        Require(PanelCladdingSpawnPlanningService.IsManagedExtrusionLayerPath("QRS-IEF-Wireframe::Curves - PNL::Curves - WT_02"),
-            "Managed curve scope must follow any project root.");
 
         CladdingLayer[] wireframeCopies = fixture.CladdingLayers
             .Where(row => row.Layer.StartsWith(Root + "::", StringComparison.Ordinal)).ToArray();
         Require(wireframeCopies.Length > 0 && wireframeCopies.All(row =>
                 !PanelCladdingSpawnPlanningService.IsManagedSurfaceLayerPath(row.Layer)),
             "Wireframe Surfaces - GLS copies must stay outside the managed STEP scope.");
-        Console.WriteLine("[OK] managed curves are <PROJECT>-IEF-Wireframe::Curves - PNL; managed surfaces are Reference::Surfaces - STEP");
+        Console.WriteLine("[OK] managed curves are Reference::Curves - STEP; managed surfaces are Reference::Surfaces - STEP; Curves - PNL is not managed");
     }
 
     private static void VerifyStepMaterialLayers(Fixture fixture)
@@ -340,8 +355,8 @@ internal static class Program
         Require(plan.Regions.Select(region => region.LayerPath).ToHashSet().SetEquals(new[]
                 { StepRoot + "::Surfaces - MPL::MPL-001", StepRoot + "::Surfaces - LVR::LVR-001" }),
             "ABC E2-03-02 must use exactly the MPL-001 and LVR-001 STEP layers.");
-        Require(plan.Curves.Count > 4 && plan.Curves.All(curve => curve.LayerPath == CurveBranch + "::Curves - WT_11"),
-            "Spawned curves must route to Curves - WT_11: " + string.Join(", ", plan.Curves.Select(c => c.LayerPath).Distinct()));
+        Require(plan.Curves.Count > 4 && plan.Curves.All(curve => curve.LayerPath == CurveRoot + "::Curves - WT_11"),
+            "Spawned curves must route to Reference::Curves - STEP::Curves - WT_11: " + string.Join(", ", plan.Curves.Select(c => c.LayerPath).Distinct()));
 
         OperationResponse<PanelCladdingSpawnPlan> legacy = new PanelCladdingSpawnPlanningService(keys).CreatePlan(
             userText, keySet, 90d, 224.625d, "01_CW Panels::Surfaces-PNL::WT-11");

@@ -34,16 +34,21 @@ internal static class Program
             "Wireframe material surfaces must not be managed surface output.");
 
         Require(
-            PanelCladdingSpawnPlanningService.IsManagedExtrusionLayerPath("ABC-IEF-Wireframe::Curves - PNL"),
+            PanelCladdingSpawnPlanningService.IsManagedExtrusionLayerPath("Reference::Curves - STEP"),
             "The canonical extrusion root must be managed.");
         Require(
             PanelCladdingSpawnPlanningService.IsManagedExtrusionLayerPath(
-                "ABC-IEF-Wireframe::Curves - PNL::Curves - WT_04"),
+                "Reference::Curves - STEP::Curves - WT_04"),
             "A canonical extrusion descendant must be managed.");
         Require(
             !PanelCladdingSpawnPlanningService.IsManagedExtrusionLayerPath(
-                "ABC-IEF-Wireframe::Curves - PNL Detail::Curves - WT_04"),
+                "Reference::Curves - STEP Detail::Curves - WT_04"),
             "A similar extrusion-layer prefix must not cross the segment boundary.");
+        Require(
+            !PanelCladdingSpawnPlanningService.IsManagedExtrusionLayerPath("ABC-IEF-Wireframe::Curves - PNL") &&
+            !PanelCladdingSpawnPlanningService.IsManagedExtrusionLayerPath(
+                "ABC-IEF-Wireframe::Curves - PNL::Curves - WT_04"),
+            "The old Curves - PNL branch must not be managed extrusion output.");
         Require(
             !PanelCladdingSpawnPlanningService.IsManagedExtrusionLayerPath(
                 "02_CW Extrusions::Curves-PNL::WT-04"),
@@ -70,7 +75,7 @@ internal static class Program
             source.Contains("Brep when PanelCladdingSpawnPlanningService.IsManagedSurfaceLayerPath(layerPath)", StringComparison.Ordinal),
             "Existing surface dependencies are not limited by geometry class and managed STEP layer.");
         Require(
-            source.Contains("Curve when PanelCladdingSpawnPlanningService.IsManagedExtrusionLayerPath(layerPath,", StringComparison.Ordinal),
+            source.Contains("Curve when PanelCladdingSpawnPlanningService.IsManagedExtrusionLayerPath(layerPath)", StringComparison.Ordinal),
             "Existing curve dependencies are not limited by geometry class and managed extrusion layer.");
         Console.WriteLine("[OK] bake dependency discovery is filtered by geometry class and managed root");
     }
@@ -90,12 +95,12 @@ internal static class Program
             source.Contains("IsManagedSurfaceLayerPath(layerPath)", StringComparison.Ordinal),
             "Live surface sync does not use the canonical STEP managed-root predicate.");
         Require(
-            source.Contains("IsManagedExtrusionLayerPath(layerPath,", StringComparison.Ordinal),
+            source.Contains("IsManagedExtrusionLayerPath(layerPath)", StringComparison.Ordinal),
             "Live curve sync does not use the canonical extrusion managed-root predicate.");
         Require(
             !source.Contains("IsUnderMaterialSurfaceRoot", StringComparison.Ordinal),
             "Legacy material-root discovery remains in the live sync repository.");
-        Console.WriteLine("[OK] sync discovery is restricted to Reference::Surfaces - STEP and <PROJECT>-IEF-Wireframe::Curves - PNL");
+        Console.WriteLine("[OK] sync discovery is restricted to Reference::Surfaces - STEP and Reference::Curves - STEP");
     }
 
     private static string FindRepositoryRoot()

@@ -22,8 +22,9 @@ internal static class Program
     private const string PanelLayer = PanelBranch + "::Surfaces - WT_01";
     private const string NotInScope = PanelBranch + "::Surfaces - Not in Scope";
     private const string NearMiss = Root + "::Surfaces-PNL";
-    private const string CurveLayer = Root + "::Curves - PNL::Curves - WT_01";
-    private const string OrphanCurveLayer = Root + "::Curves - PNL::Curves - WT_09";
+    private const string CurveLayer = "Reference::Curves - STEP::Curves - WT_01";
+    private const string OrphanCurveLayer = "Reference::Curves - STEP::Curves - WT_09";
+    private const string LegacyCurveLayer = Root + "::Curves - PNL::Curves - WT_01";
     private const string WireframeGlass = Root + "::Surfaces - GLS::GLS-001";
     private const string StepGlass = "Reference::Surfaces - STEP::Surfaces - GLS::GLS-001";
     private const string StepMismatch = "Reference::Surfaces - STEP::Surfaces - GLS::MPL-002";
@@ -32,7 +33,7 @@ internal static class Program
     private static readonly Guid Unreadable = Id(6), Unbaked = Id(7), OnBranch = Id(8), Excluded = Id(9), OffBranch = Id(10);
     private static readonly Guid CleanSurface = Id(21), CleanCurve = Id(22), Orphan = Id(23), DupSurfaceA = Id(24);
     private static readonly Guid DupSurfaceB = Id(25), CladdingOff = Id(26), CurveOff = Id(27), ExcludedSurface = Id(28);
-    private static readonly Guid GlassCopy = Id(29);
+    private static readonly Guid GlassCopy = Id(29), LegacyCurve = Id(30);
 
     [STAThread]
     private static int Main()
@@ -66,6 +67,7 @@ internal static class Program
             (PanelCladdingComplianceService.StepFamilyMismatch, Guid.Empty, StepMismatch),
             (PanelCladdingComplianceService.CurveLayerWithoutPanelLayer, Guid.Empty, OrphanCurveLayer),
             (PanelCladdingComplianceService.NotTrackedLayer, Guid.Empty, NotInScope),
+            (PanelCladdingComplianceService.LegacyPluginCurves, Guid.Empty, LegacyCurveLayer),
             (PanelCladdingComplianceService.KeyCaseDuplicate, Messy, PanelLayer),
             (PanelCladdingComplianceService.DuplicateCid, DupA, PanelLayer),
             (PanelCladdingComplianceService.DuplicateCid, DupB, PanelLayer),
@@ -109,6 +111,11 @@ internal static class Program
                     .StartsWith(PanelCladdingKeyService.FrameConfigUnreadableCode, StringComparison.Ordinal) &&
                 PanelCladdingComplianceService.FrameConfigMissing.Severity == PanelCladdingReportSeverity.Warning,
             "A frame configuration that does not match the panel's H/V offsets is not a Warning.");
+        Require(report.Issues.Single(issue => issue.Rule == PanelCladdingComplianceService.LegacyPluginCurves).Detail ==
+                "1 plug-in curve(s) no longer updated" &&
+                PanelCladdingComplianceService.LegacyPluginCurves.Severity == PanelCladdingReportSeverity.Info &&
+                !report.Issues.Any(issue => issue.ObjectId == LegacyCurve),
+            "Plug-in curves left in Curves - PNL are listed once per layer as Info and are not checked as managed curves.");
         Require(report.Issues.Where(issue => issue.Rule == PanelCladdingComplianceService.MissingSetupKeys)
                 .All(issue => issue.Rule.Severity == PanelCladdingReportSeverity.Info),
             "Missing keys are not errors.");
@@ -253,7 +260,8 @@ internal static class Program
             Dependency(CladdingOff, StepGlass, "PID-ABC-N1-01-08", "CID-ABC-N1-01-08_0A", "STN-001"),
             Dependency(CurveOff, OrphanCurveLayer, "PID-ABC-N1-01-03", "CID-ABC-N1-01-03_FRM-0", curve: true),
             Dependency(ExcludedSurface, StepGlass, "PID-ABC-N9-01-01", "CID-ABC-N9-01-01_0A", "GLS-001"),
-            Dependency(GlassCopy, WireframeGlass, "PID-ABC-N1-01-01", "CID-ABC-N1-01-01_0A", "GLS-001")
+            Dependency(GlassCopy, WireframeGlass, "PID-ABC-N1-01-01", "CID-ABC-N1-01-01_0A", "GLS-001"),
+            Dependency(LegacyCurve, LegacyCurveLayer, "PID-ABC-N1-01-01", "CID-ABC-N1-01-01_FRM-0", curve: true)
         };
         return new PanelCladdingReportSnapshot
         {
@@ -261,7 +269,8 @@ internal static class Program
             Tolerance = 0.001d,
             LayerPaths =
             [
-                Root, PanelBranch, PanelLayer, NotInScope, NearMiss, Root + "::Curves - PNL", CurveLayer, OrphanCurveLayer,
+                Root, PanelBranch, PanelLayer, NotInScope, NearMiss, Root + "::Curves - PNL", LegacyCurveLayer,
+                "Reference::Curves - STEP", CurveLayer, OrphanCurveLayer,
                 Root + "::Surfaces - GLS", WireframeGlass, "Reference", "Reference::Surfaces - STEP",
                 "Reference::Surfaces - STEP::Surfaces - GLS", StepGlass, StepMismatch, "01_CW Panels"
             ],

@@ -141,8 +141,7 @@ public sealed class LivePanelCladdingSurfaceSyncRepository : ILivePanelCladdingS
                 continue;
             }
             if (rhinoObject.Geometry is Curve curveGeometry &&
-                PanelCladdingSpawnPlanningService.IsManagedExtrusionLayerPath(layerPath,
-                    PanelCladdingProjectService.CodeFromDocumentPath(document.Path)))
+                PanelCladdingSpawnPlanningService.IsManagedExtrusionLayerPath(layerPath))
             {
                 discoveredCurves.Add(new CurveReadCandidate(
                     rhinoObject,

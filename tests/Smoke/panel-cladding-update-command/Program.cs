@@ -249,7 +249,7 @@ internal static class Program
         string[] required =
         {
             "IsManagedSurfaceLayerPath(layerPath)",
-            "IsManagedExtrusionLayerPath(layerPath,",
+            "IsManagedExtrusionLayerPath(layerPath)",
             "PanelCladdingUpdateSelectionService.CreatePlan(sources)",
             "PanelCladdingUpdateSelectionService.FindDependencyOwners(candidates, panelId, cid)",
             "owners.Count != 1 || !processableIds.Contains(owners[0].ObjectId)",

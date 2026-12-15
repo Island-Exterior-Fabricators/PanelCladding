@@ -196,10 +196,10 @@ internal static class Program
     private static void VerifyIssueDotRules()
     {
         var excluded = new PanelCladdingCheckIssue(PanelA, PanelCladdingBakeIssueService.CurveStage,
-            "PANEL_CLADDING_PANEL_LAYER_EXCLUDED: ABC-IEF-Wireframe::Curves - PNL::Curves - Not in Scope");
+            "PANEL_CLADDING_PANEL_LAYER_EXCLUDED: ABC-IEF-Wireframe::Surfaces - PNL::Surfaces - Not in Scope");
         Require(PanelCladdingCheckDotService.SecondaryText("PCbake", excluded) ==
                 "PCbake skipped this panel and left it unchanged.\n" +
-                "Curves: PANEL_LAYER_EXCLUDED: ABC-IEF-Wireframe::Curves - PNL::Curves - Not in Scope",
+                "Curves: PANEL_LAYER_EXCLUDED: ABC-IEF-Wireframe::Surfaces - PNL::Surfaces - Not in Scope",
             "The dot must name the stage and the reason without the PANEL_CLADDING_ prefix.");
         var noPid = new PanelCladdingCheckIssue(PanelA, PanelCladdingBakeIssueService.PidStage,
             $"PANEL_CLADDING_UPDATE_PID_REQUIRED: {PanelA:D}");

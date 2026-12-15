@@ -406,7 +406,7 @@ Older root layers are no longer recognised, and PCreport flags them.
 **Why:** The project wireframe holds copies with the same PID and CID, and these must stay out of conflict checks and sync.
 Any project must work without configuration.
 
-**Status:** current
+**Status:** superseded in part by "Plug-in curves are written to `Reference::Curves - STEP`; `Curves - PNL` is left alone" (curves)
 
 ### 2026-10-23 — Frame configuration is readable text on the panel plus a code
 
@@ -965,3 +965,22 @@ Release notes are written when a release is prepared; they should say that colle
 **Other options:** One token inside `PanelCladdingEditor.AutoAttributesOff` (its "absent means default" and `none` semantics are tied to the auto keys and older versions parse it); filtering in each planner; assigning codes while the switch is off; keeping the sheet's PNL format as the source; deriving the `CW_4` keys from the logic in every normalized write, including PCbake (the issue keeps today's writers); dropping the `CW_1.08` blank placeholder that PCpid writes for a missing setup key (kept, because PCpid only adds a blank slot where the key is absent and never changes a value).
 
 **Status:** current; supersedes in part "The naming sheet is written on save and never blocks it" and "Frame configuration is readable text on the panel plus a code"
+
+### 2026-12-15 — Plug-in curves are written to `Reference::Curves - STEP`; `Curves - PNL` is left alone
+
+**Chosen:** PCbake writes managed curves to `Reference::Curves - STEP::Curves - <type>…`, the panel's path below `Surfaces - PNL` with `Surfaces - ` → `Curves - `, and creates `Reference` and `Curves - STEP` when missing.
+The managed curve root is everything at or below `Reference::Curves - STEP` in any project, minus excluded layers, and ownership stays PID + CID + kind, as for surfaces.
+`<root>::Curves - PNL` is no longer managed: no command creates, replaces, moves or deletes anything there, and plug-in curves that 1.4.7 and older left there are neither stale, duplicate nor owned.
+Every curve lookup already used one predicate, `IsManagedExtrusionLayerPath`, so PCbake (scope `Curves` and `All`), PCsyncSrf and PCsyncCrv curve discovery, the PCpid CID conflict scope and PCreport all switched together; PCmatchCrv, PCcrvTemplate, PCclear, the same-type apply and PCcreate guide curves do not look curves up by layer and are unchanged.
+PCreport rules L06 and D05 now check the `Curves - STEP` layers, and a new Info rule L08 lists, per layer, plug-in-style curves (any PID, CID or `CRV` value) still in `<root>::Curves - PNL` for clean-up by hand.
+A panel directly on `Surfaces - PNL` still gets no curves (`PANEL_CLADDING_PANEL_TYPE_LAYER_REQUIRED`).
+
+**Why:** These were the owner's requirements in the issue: generated curves must not overwrite the curves in `Curves - PNL`, and the existing ones stay as they are.
+A root shared by every project mirrors the surfaces and keeps two wireframes with the same type path apart through PID and CID.
+Keeping the type-layer rule means untyped curves never collect on the `Curves - STEP` root, and PCreport rule L03 already tells the user to fix such panels.
+One issue per layer keeps the report readable in old models with thousands of such curves, while still naming every layer to clean up.
+Release notes are written when a release is prepared; they should say that old curves in `Curves - PNL` are no longer updated and that colleagues on 1.4.7 or older still bake into `Curves - PNL`.
+
+**Other options:** Keeping the project root in the curve path (`Reference::Curves - STEP::<root>::…`); moving or deleting the old curves on the next PCbake (rejected by the owner); routing a panel directly on `Surfaces - PNL` to the `Curves - STEP` root; one PCreport issue per old curve.
+
+**Status:** current; supersedes in part "Project layer standard"

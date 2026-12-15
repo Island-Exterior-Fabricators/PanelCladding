@@ -39,7 +39,7 @@ internal static class Program
                 "ABC-IEF-Wireframe::Surfaces - PNL::Surfaces - WT_04"),
             "resolve WT_04 curve layer");
         Require(
-            wallTypeLayer == "ABC-IEF-Wireframe::Curves - PNL::Curves - WT_04",
+            wallTypeLayer == "Reference::Curves - STEP::Curves - WT_04",
             $"Unexpected WT_04 curve layer: {wallTypeLayer}");
 
         string nestedLayer = Required(
@@ -47,7 +47,7 @@ internal static class Program
                 "ABC-IEF-Wireframe::Surfaces - PNL::Tower A::Surfaces - WT_09"),
             "resolve nested curve layer");
         Require(
-            nestedLayer == "ABC-IEF-Wireframe::Curves - PNL::Tower A::Curves - WT_09",
+            nestedLayer == "Reference::Curves - STEP::Tower A::Curves - WT_09",
             $"Nested panel layer suffix was not preserved: {nestedLayer}");
 
         Require(
@@ -58,7 +58,7 @@ internal static class Program
             !PanelCladdingExtrusionPlanningService.ResolveCurveLayerPath(
                 "ABC-IEF-Wireframe::Other::Surfaces - WT_04").Success,
             "An unrelated panel layer must not be accepted.");
-        Console.WriteLine("[OK] panel Surfaces - PNL type layers map to the corresponding Curves - PNL type layers");
+        Console.WriteLine("[OK] panel Surfaces - PNL type layers map to the corresponding Reference::Curves - STEP type layers");
     }
 
     private static void VerifyPlanLayerAssignment()
@@ -81,9 +81,9 @@ internal static class Program
             "plan WT_04 curves");
         Require(plan.Count == 4, $"Expected four frame curves, got {plan.Count}.");
         Require(
-            plan.All(item => item.LayerPath == "ABC-IEF-Wireframe::Curves - PNL::Curves - WT_04"),
+            plan.All(item => item.LayerPath == "Reference::Curves - STEP::Curves - WT_04"),
             "Not every planned curve received the source panel's corresponding type layer.");
-        Console.WriteLine("[OK] every planned curve carries its corresponding Curves - PNL type layer");
+        Console.WriteLine("[OK] every planned curve carries its corresponding Reference::Curves - STEP type layer");
     }
 
     private static void VerifyControlPointReduction()

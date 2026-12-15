@@ -150,14 +150,18 @@ Managed objects are generated from panel attributes by PCbake and read back by P
 | | Cladding surfaces | Extrusion curves |
 | --- | --- | --- |
 | Geometry | One Brep per cladding region, split from the panel face | Frame `FRM-0` bottom, `FRM-1` top, `FRM-2` left, `FRM-3` right; one curve per present, unmerged, visible segment; one joined curve per merge run; simplified (`SimplifyExtrusionCurve`) |
-| Managed root | At or below `Reference::Surfaces - STEP` (any project) | `<CODE>-IEF-Wireframe::Curves - PNL` subtree, excluded layers out |
-| Layer | `Reference::Surfaces - STEP::Surfaces - <material prefix letters \| Other>::<MATERIAL>` | Panel type path with `Surfaces - ` → `Curves - ` |
+| Managed root | At or below `Reference::Surfaces - STEP` (any project) | At or below `Reference::Curves - STEP` (any project), excluded layers out |
+| Layer | `Reference::Surfaces - STEP::Surfaces - <material prefix letters \| Other>::<MATERIAL>` | `Reference::Curves - STEP` plus the panel type path with `Surfaces - ` → `Curves - ` |
 | CID (`CW_1.02_CID`) | `<panel CID>_<owner cell>`, e.g. `CID-ABC-N2-05-05_C_0A` | `<panel CID>_<code>`, e.g. `…_FRM-0`, `…_INT-B0` |
 | Other keys | `CW_1.01_PID`, `CW_1.05_LOT`, `CW_1.07_WALL_TYPE`, `Cladding` (= layer leaf), `Merge_Mark` | `CW_1.01_PID`, `CRV` (code), `CW_1.05_LOT` when the panel has one, `Extrusions` + `0D-…`/`1D-…` formula keys |
 | Colour | `ColorFromLayer`; layer colour from the workbook `Materials` sheet, else a category palette | `ColorFromObject`: frame 0,0,255; H 128,0,128; V 0,100,0 |
 | Name | `ShortName(CID)` | `ShortName(CID)` |
 | Planner | `Svc/PanelCladdingSpawnPlanningService.cs` | `Svc/PanelCladdingExtrusionPlanningService.cs` |
 
+- **Curve output tree.**
+  Curves are written to `Reference::Curves - STEP`, created with its parents like `Reference::Surfaces - STEP`; nothing under `<root>::Curves - PNL` is managed, so no command creates, replaces, moves or deletes objects there.
+  Plug-in curves left in `Curves - PNL` by 1.4.7 and older stay as they are and are not stale, duplicate or owned; PCreport rule L08 lists them per layer.
+  Every curve lookup goes through `IsManagedExtrusionLayerPath` (PCbake dependency discovery, PCsyncSrf/PCsyncCrv curve discovery, PCpid CID conflicts, PCreport); PCmatchCrv, PCcrvTemplate, PCclear and the same-type apply select panels and write panel keys only.
 - **Curve codes.**
   H intermediates `INT-<track letter><bay>`, V intermediates `INT-<track><bay letter>`; a merge over all bays `INT-<track>`, a partial one `INT-<track><start>–<end>`.
   Missing and hidden segments get no curve.
@@ -202,9 +206,10 @@ Managed objects are generated from panel attributes by PCbake and read back by P
 
 - **Project code** (`Svc/PanelCladdingProjectService.cs`): from the saved file name, the text before the first ` - `, cut at the first non-alphanumeric character, upper case (`ABC - Wireframe.3dm` → `ABC`); empty for an unsaved document.
   PCpid prompts for a three-character code of ASCII letters or digits (`ABC`, `AB3`), defaulting to it.
-- **Layer standard** (`Svc/PanelCladdingExtrusionPlanningService.cs`): the root is the top-level `<CODE>-IEF-Wireframe` (any `*-IEF-Wireframe` when there is no code); panels live on `<root>::Surfaces - PNL::Surfaces - <type>…`; curves on `<root>::Curves - PNL::Curves - <type>…`.
-  A panel directly on `Surfaces - PNL` cannot route curves (`PANEL_CLADDING_PANEL_TYPE_LAYER_REQUIRED`).
-  Adapters call these predicates (`IsPanelLayerPath`, `IsCurveLayerPath`, `IsPanelBranchPath`, `ResolveCurveLayerPath`) instead of parsing paths themselves.
+- **Layer standard** (`Svc/PanelCladdingExtrusionPlanningService.cs`): the root is the top-level `<CODE>-IEF-Wireframe` (any `*-IEF-Wireframe` when there is no code); panels live on `<root>::Surfaces - PNL::Surfaces - <type>…`; managed curves on `Reference::Curves - STEP::Curves - <type>…`, the panel's path below `Surfaces - PNL` with `Surfaces - ` → `Curves - `.
+  `<root>::Curves - PNL` holds the user's own curves and is not tracked.
+  A panel directly on `Surfaces - PNL` cannot route curves (`PANEL_CLADDING_PANEL_TYPE_LAYER_REQUIRED`), so untyped curves never land on the `Curves - STEP` root.
+  Adapters call these predicates (`IsPanelLayerPath`, `IsCurveLayerPath`, `IsPanelBranchPath`, `ResolveCurveLayerPath`, `IsLegacyCurveLayerPath`) instead of parsing paths themselves.
 - **Excluded keywords.**
   A path any of whose segments contains `Not in Scope` or `By Others` (letters and digits compared, case ignored) is outside the panel and curve scopes (`ExcludedLayerKeywords`, `IsExcludedLayerPath`); curve routing fails with `PANEL_CLADDING_PANEL_LAYER_EXCLUDED`.
   Only the auto attributes still cover excluded panel layers (`IsPanelBranchPath`).
@@ -271,7 +276,7 @@ Registered once in `PanelCladdingEditorPlugin.OnLoad`; they are not commands.
 | PCsyncCrv | Panels, associated curves | Curve-inferred offsets (authoritative) and topology from curve spans; stored hidden segments without a curve stay hidden; curve PID/CID/`CRV`/lot/colour/name; cladding keys only on configured panels | same |
 | PCbake | Panels | Managed surfaces/curves (above), panel CID, point order; issue dots for skipped panels | `Live/LivePanelCladdingUpdateService.cs` |
 | PCpid | All panels in the project panel scope as context | PID, CID, elevation, level, placeholders, name, point order; selected panels only | `Svc/PanelCladdingPidPlanningService.cs`, `Live/LivePanelCladdingPidService.cs` |
-| PCreport | Whole model, read-only | Nothing; optional `.xlsx` export (`Summary`, `Issues`) | `Svc/PanelCladdingComplianceService.cs` (rules L01–L07, A01–A14, D01–D06) |
+| PCreport | Whole model, read-only | Nothing; optional `.xlsx` export (`Summary`, `Issues`) | `Svc/PanelCladdingComplianceService.cs` (rules L01–L08, A01–A14, D01–D06) |
 | PCtemplatePNL | Naming sheet | Sheet layout and `PNLFormat` property; document mirror; works whatever the naming switch | `Infrastructure/File/OpenXmlPanelNamingTemplate.cs` |
 | PCauto | `PanelCladdingEditor.AutoAttributesOff`, `PanelCladdingEditor.NamingConventionSync`, `PanelCladdingEditor.CladdingCellKeys` | Those document strings (`none` when every auto key is on; never deleted, because an absent string means the default; the output switches as `on`/`off`); turning an output switch on needs a confirmed take-over warning; no panel is written by the command itself | `Svc/PanelCladdingAutoAttributeSettings.cs`, `Svc/PanelCladdingOutputSettings.cs`, `UI/AutoAttributesDialog.xaml` |
 

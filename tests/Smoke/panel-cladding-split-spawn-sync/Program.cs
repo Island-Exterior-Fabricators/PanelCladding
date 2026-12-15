@@ -41,7 +41,7 @@ internal static class Program
                 "PID-SAMPLE", "CID-SAMPLE", 100d, 80d, blankGrid,
                 "ABC-IEF-Wireframe::Surfaces - PNL::Surfaces - WT-01"));
         Require(curves.Count > 4 && curves.All(curve =>
-                curve.LayerPath == "ABC-IEF-Wireframe::Curves - PNL::Curves - WT-01"),
+                curve.LayerPath == "Reference::Curves - STEP::Curves - WT-01"),
             "Curve planning did not work independently of cladding assignments.");
 
         Require(Enum.GetValues<PanelCladdingObjectScope>().SequenceEqual(

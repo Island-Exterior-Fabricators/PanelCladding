@@ -262,10 +262,8 @@ public sealed class PanelCladdingSpawnPlanningService
     public static bool IsManagedSurfaceLayerPath(string layerPath) =>
         IsAtOrBelowLayerRoot(layerPath, MaterialSurfaceRootLayer);
 
-    public static bool IsManagedExtrusionLayerPath(string layerPath) => IsManagedExtrusionLayerPath(layerPath, null);
-
-    public static bool IsManagedExtrusionLayerPath(string layerPath, string? projectCode) =>
-        PanelCladdingExtrusionPlanningService.IsCurveLayerPath(layerPath, projectCode);
+    public static bool IsManagedExtrusionLayerPath(string layerPath) =>
+        PanelCladdingExtrusionPlanningService.IsCurveLayerPath(layerPath);
 
     private static bool IsAtOrBelowLayerRoot(string layerPath, string rootLayer)
     {

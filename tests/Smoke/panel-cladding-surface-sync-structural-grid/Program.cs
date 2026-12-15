@@ -75,7 +75,7 @@ internal static class Program
         Require(source.Contains(
                 "if (rhinoObject.Geometry is Curve curveGeometry &&",
                 StringComparison.Ordinal) && source.Contains(
-                "PanelCladdingSpawnPlanningService.IsManagedExtrusionLayerPath(layerPath,", StringComparison.Ordinal),
+                "PanelCladdingSpawnPlanningService.IsManagedExtrusionLayerPath(layerPath)", StringComparison.Ordinal),
             "The shared sync-object scan must collect extrusion curves in surface scope.");
     }
 

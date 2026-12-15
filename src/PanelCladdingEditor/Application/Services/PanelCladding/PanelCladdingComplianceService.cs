@@ -26,9 +26,11 @@ public sealed class PanelCladdingComplianceService
     public static readonly PanelCladdingReportRule StepFamilyMismatch = Layer("L05", "STEP family does not match the material",
         PanelCladdingReportSeverity.Warning, "Use Reference::Surfaces - STEP::Surfaces - <prefix>::<material>.");
     public static readonly PanelCladdingReportRule CurveLayerWithoutPanelLayer = Layer("L06", "Curve type layer without a panel type layer",
-        PanelCladdingReportSeverity.Info, "Add the matching Surfaces - <type> layer or move the curves.");
+        PanelCladdingReportSeverity.Info, "Add the matching Surfaces - PNL::Surfaces - <type> layer or delete the curves; PCbake no longer updates them.");
     public static readonly PanelCladdingReportRule NotTrackedLayer = Layer("L07", "Not tracked layer",
         PanelCladdingReportSeverity.Info, "Layers named Not in Scope or By Others are ignored by the plug-in.");
+    public static readonly PanelCladdingReportRule LegacyPluginCurves = Layer("L08", "Plug-in curves left in Curves - PNL",
+        PanelCladdingReportSeverity.Info, "PCbake now writes curves to Reference::Curves - STEP and no longer updates these; delete them by hand when they are not needed.");
 
     public static readonly PanelCladdingReportRule KeyCaseDuplicate = Attribute("A01", "Key repeated in another case",
         PanelCladdingReportSeverity.Error, "Keep one spelling of the key and delete the other.");
@@ -68,14 +70,14 @@ public sealed class PanelCladdingComplianceService
     public static readonly PanelCladdingReportRule CladdingLayerMismatch = Dependency("D04", "Cladding value differs from its layer",
         PanelCladdingReportSeverity.Warning, "Run PCsyncSrf to read the layer back, or PCbake to rebuild the surface.");
     public static readonly PanelCladdingReportRule CurveLayerMismatch = Dependency("D05", "Curve not on its panel's curve layer",
-        PanelCladdingReportSeverity.Warning, "Move the curve to its panel's Curves - <type> layer.");
+        PanelCladdingReportSeverity.Warning, "Move the curve to its panel's Reference::Curves - STEP::Curves - <type> layer, or rerun PCbake.");
     public static readonly PanelCladdingReportRule PanelNotBaked = Dependency("D06", "Panel with materials but no surfaces",
         PanelCladdingReportSeverity.Info, "Run PCbake.");
 
     public static IReadOnlyList<PanelCladdingReportRule> Rules { get; } = Array.AsReadOnly(new[]
     {
         ProjectRootMissing, RetiredLayerTree, PanelWithoutTypeLayer, NearStandardName, StepFamilyMismatch,
-        CurveLayerWithoutPanelLayer, NotTrackedLayer,
+        CurveLayerWithoutPanelLayer, NotTrackedLayer, LegacyPluginCurves,
         KeyCaseDuplicate, DuplicateCid, UnreadableData, PidFormat, CidMismatch, NameMismatch, UnitTypeInvalid,
         RoleMismatch, FrameTypePayload, MissingSetupKeys, DeprecatedKeys, RoleCase, PlaneMissing, FrameConfigMissing,
         OrphanDependency, NotTrackedOwner, DuplicateDependencyCid, CladdingLayerMismatch, CurveLayerMismatch,
@@ -110,7 +112,7 @@ public sealed class PanelCladdingComplianceService
             .ToArray();
         PanelCladdingReportObject[] curves = snapshot.Objects
             .Where(item => item.Kind == PanelCladdingReportObjectKind.Curve &&
-                PanelCladdingSpawnPlanningService.IsManagedExtrusionLayerPath(item.LayerPath, project))
+                PanelCladdingSpawnPlanningService.IsManagedExtrusionLayerPath(item.LayerPath))
             .ToArray();
 
         CheckLayers(layers, snapshot.Objects, panels, project, issues);
@@ -178,7 +180,7 @@ public sealed class PanelCladdingComplianceService
         string[] standardNames =
         [
             root, PanelCladdingExtrusionPlanningService.PanelSurfaceLayerName,
-            PanelCladdingExtrusionPlanningService.CurveLayerName, "Surfaces - STEP"
+            PanelCladdingExtrusionPlanningService.LegacyCurveLayerName, "Surfaces - STEP", "Curves - STEP"
         ];
         foreach (string path in layers.Where(path => !RetiredRootLayers.Any(retired => IsAtOrBelow(path, retired))))
         {
@@ -204,22 +206,33 @@ public sealed class PanelCladdingComplianceService
             }
         }
 
-        var layerSet = layers.ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (string path in layers.Where(path => Segments(path).Length == 3 &&
-                     PanelCladdingExtrusionPlanningService.IsCurveLayerPath(path, project)))
+                     PanelCladdingExtrusionPlanningService.IsCurveLayerPath(path)))
         {
             string[] segments = Segments(path);
             string type = segments[2].StartsWith(PanelCladdingExtrusionPlanningService.CurveTypeLayerPrefix, StringComparison.OrdinalIgnoreCase)
                 ? PanelCladdingExtrusionPlanningService.PanelTypeLayerPrefix + segments[2][PanelCladdingExtrusionPlanningService.CurveTypeLayerPrefix.Length..]
                 : segments[2];
-            string panelLayer = $"{segments[0]}::{PanelCladdingExtrusionPlanningService.PanelSurfaceLayerName}::{type}";
+            bool hasPanelLayer = layers.Any(layer => Segments(layer) is { Length: 3 } panelSegments &&
+                IsBranch(layer, PanelCladdingExtrusionPlanningService.PanelSurfaceLayerName, project) &&
+                string.Equals(panelSegments[2], type, StringComparison.OrdinalIgnoreCase));
             bool holdsPluginCurves = objects.Any(item => item.Kind == PanelCladdingReportObjectKind.Curve &&
-                IsAtOrBelow(item.LayerPath, path) &&
-                Get(item.UserText, PanelCladdingSpawnPlanningService.CidUserTextKey).Trim().Length > 0);
-            if (holdsPluginCurves && !layerSet.Contains(panelLayer))
+                IsAtOrBelow(item.LayerPath, path) && IsPluginCurve(item));
+            if (holdsPluginCurves && !hasPanelLayer)
             {
-                issues.Add(LayerIssue(CurveLayerWithoutPanelLayer, path, $"No {panelLayer}"));
+                issues.Add(LayerIssue(CurveLayerWithoutPanelLayer, path,
+                    $"No {PanelCladdingExtrusionPlanningService.PanelSurfaceLayerName}::{type}"));
             }
+        }
+
+        foreach (IGrouping<string, PanelCladdingReportObject> legacy in objects
+                     .Where(item => item.Kind == PanelCladdingReportObjectKind.Curve &&
+                         PanelCladdingExtrusionPlanningService.IsLegacyCurveLayerPath(item.LayerPath, project) &&
+                         IsPluginCurve(item))
+                     .GroupBy(item => item.LayerPath, StringComparer.OrdinalIgnoreCase)
+                     .OrderBy(group => group.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            issues.Add(LayerIssue(LegacyPluginCurves, legacy.Key, $"{legacy.Count()} plug-in curve(s) no longer updated"));
         }
 
         foreach (string path in layers.Where(path => PanelCladdingExtrusionPlanningService.IsExcludedLayerPath(path)))
@@ -441,6 +454,14 @@ public sealed class PanelCladdingComplianceService
             PanelCladdingExtrusionPlanningService.IsProjectRootLayer(segments[0], project) &&
             string.Equals(segments[1], branchName, StringComparison.OrdinalIgnoreCase);
     }
+
+    private static bool IsPluginCurve(PanelCladdingReportObject item) =>
+        new[]
+        {
+            PanelCladdingSpawnPlanningService.PanelIdUserTextKey,
+            PanelCladdingSpawnPlanningService.CidUserTextKey,
+            PanelCladdingExtrusionPlanningService.CurveUserTextKey
+        }.Any(key => Get(item.UserText, key).Trim().Length > 0);
 
     private static int CountAtOrBelow(IReadOnlyList<PanelCladdingReportObject> objects, string layerPath) =>
         objects.Count(item => IsAtOrBelow(item.LayerPath, layerPath));

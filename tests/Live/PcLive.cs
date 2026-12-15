@@ -12,7 +12,7 @@ public static class PcLive
     private static string ProjectCode = "XYZ";
     private static string Root => ProjectCode + "-IEF-Wireframe";
     private static string PanelBranch => Root + "::Surfaces - PNL";
-    private static string CurveBranch => Root + "::Curves - PNL";
+    private const string CurveBranch = "Reference::Curves - STEP";
     private const string SurfaceBranch = "Reference::Surfaces - STEP";
     private static string TestPanelLayer => PanelBranch + "::PNL-EXT-3A.1";
     private const string PidKey = "CW_1.01_PID";
