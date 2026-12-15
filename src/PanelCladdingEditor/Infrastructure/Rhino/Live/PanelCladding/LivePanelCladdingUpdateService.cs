@@ -19,6 +19,7 @@ namespace PanelCladdingEditor.Infrastructure.Rhino.Live.PanelCladding;
 
 public sealed class LivePanelCladdingUpdateService : ILivePanelCladdingUpdateService
 {
+    private static readonly PanelCladdingKeyService Keys = new();
     private readonly ILivePanelCladdingRepository _layouts;
     private readonly PanelCladdingKeyService _keys;
     private readonly PanelCladdingSpawnPlanningService _spawnPlanning;
@@ -188,6 +189,11 @@ public sealed class LivePanelCladdingUpdateService : ILivePanelCladdingUpdateSer
         PanelCladdingCheckIssue? issue = null;
         try
         {
+            if (document.Objects.FindId(source.ObjectId) is { } sourceObject)
+            {
+                LivePanelFrameConfigNotice.Write("PCbake", source.ObjectId,
+                    Keys.FrameConfigurationWarning(LivePanelCladdingCidService.Read(sourceObject.Attributes)));
+            }
             if (PanelCladdingDependencyReconciliationService.Includes(scope, PanelCladdingDependencyKind.Surface))
             {
                 OperationResponse<LivePanelCladdingSpawnService.PreparedPanel> surfaces =

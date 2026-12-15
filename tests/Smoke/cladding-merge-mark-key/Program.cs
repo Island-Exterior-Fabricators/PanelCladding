@@ -13,39 +13,26 @@ internal static class Program
 
     private static void Main()
     {
-        VerifyCanonicalKeyAndStoredValueResolution();
-        Console.WriteLine("[OK] Merge_Mark is canonical and conflicting legacy values fail closed");
+        VerifyCanonicalKey();
+        Console.WriteLine("[OK] Merge_Mark is the only coverage key; CW_1.03_CLADDING_CELLS is deprecated");
 
         VerifySpawnWritesOnlyMergeMark();
-        Console.WriteLine("[OK] PCbake planning writes Merge_Mark and never the legacy key");
+        Console.WriteLine("[OK] PCbake planning writes Merge_Mark and never the deprecated key");
 
-        VerifySyncSchedulesLegacyCleanup();
-        Console.WriteLine("[OK] PCsyncSrf planning schedules legacy-key cleanup");
+        VerifySyncIgnoresDeprecatedKey();
+        Console.WriteLine("[OK] PCsyncSrf planning compares Merge_Mark only");
 
-        VerifyLiveRepositoryMigrationContract();
-        Console.WriteLine("[OK] live sync resolves and deletes the legacy key before writing Merge_Mark");
+        VerifyLiveRepositoryContract();
+        Console.WriteLine("[OK] live sync neither reads nor deletes the deprecated key");
     }
 
-    private static void VerifyCanonicalKeyAndStoredValueResolution()
+    private static void VerifyCanonicalKey()
     {
         Require(PanelCladdingSurfaceCoverageService.UserTextKey == "Merge_Mark",
             "The canonical baked coverage key must be exactly Merge_Mark.");
-        Require(PanelCladdingSurfaceCoverageService.LegacyUserTextKey ==
-                "CW_1.03_CLADDING_CELLS",
-            "The former key must remain identified only as a migration alias.");
-
-        var coverage = new PanelCladdingSurfaceCoverageService();
-        RequireData(coverage.ResolveStoredValue("0A;1A", string.Empty),
-            "Resolve canonical-only coverage");
-        RequireData(coverage.ResolveStoredValue(string.Empty, "0A;1A"),
-            "Resolve legacy-only coverage");
-        RequireData(coverage.ResolveStoredValue("0a; 1a", "0A;1A"),
-            "Resolve semantically equal dual keys");
-
-        OperationResponse<string> conflict = coverage.ResolveStoredValue("0A;1A", "0A");
-        Require(!conflict.Success &&
-                conflict.Message.Contains("KEY_CONFLICT", StringComparison.Ordinal),
-            "Different canonical and legacy values must fail before mutation.");
+        Require(PanelCladdingKeyService.IsDeprecatedKey("CW_1.03_CLADDING_CELLS") &&
+                !PanelCladdingKeyService.IsDeprecatedKey("CW_1.03_ELEVATION"),
+            "The former coverage key is deprecated by its exact name only.");
     }
 
     private static void VerifySpawnWritesOnlyMergeMark()
@@ -70,26 +57,26 @@ internal static class Program
 
         Require(writes.TryGetValue("Merge_Mark", out string? value) && value == "0A;1A",
             "Merged spawn geometry must carry Merge_Mark=0A;1A.");
-        Require(!writes.ContainsKey(PanelCladdingSurfaceCoverageService.LegacyUserTextKey),
+        Require(!writes.Keys.Any(PanelCladdingKeyService.IsDeprecatedKey),
             "PCbake must not write the former CW_1.03 key.");
     }
 
-    private static void VerifySyncSchedulesLegacyCleanup()
+    private static void VerifySyncIgnoresDeprecatedKey()
     {
         PanelCladdingLayout layout = BuildLayout();
         var planner = new PanelCladdingSurfaceSyncPlanningService(new PanelCladdingKeyService());
 
         PanelCladdingSurfaceSyncSurfacePlan canonical = RequireData(
-            planner.CreatePlan(BuildSnapshot(layout, "0A;1A", string.Empty)),
+            planner.CreatePlan(BuildSnapshot(layout, "0A;1A")),
             "Plan canonical Merge_Mark surface").Surfaces.Single();
         Require(!canonical.CoverageChanged,
             "Canonical Merge_Mark coverage must not schedule a redundant write.");
 
-        PanelCladdingSurfaceSyncSurfacePlan legacy = RequireData(
-            planner.CreatePlan(BuildSnapshot(layout, "0A;1A", "0A;1A")),
-            "Plan legacy-key cleanup").Surfaces.Single();
-        Require(legacy.CoverageChanged && legacy.DesiredCoverageValue == "0A;1A",
-            "A legacy value must schedule cleanup and canonical persistence.");
+        PanelCladdingSurfaceSyncSurfacePlan stale = RequireData(
+            planner.CreatePlan(BuildSnapshot(layout, "0A")),
+            "Plan stale Merge_Mark surface").Surfaces.Single();
+        Require(stale.CoverageChanged && stale.DesiredCoverageValue == "0A;1A",
+            "A stale Merge_Mark must schedule the canonical coverage.");
     }
 
     private static PanelCladdingLayout BuildLayout()
@@ -126,8 +113,7 @@ internal static class Program
 
     private static PanelCladdingSurfaceSyncSnapshot BuildSnapshot(
         PanelCladdingLayout layout,
-        string coverageValue,
-        string legacyCoverageValue)
+        string coverageValue)
     {
         const string panelPid = "PID-MERGE-MARK-01";
         const string material = "GLS-005";
@@ -156,14 +142,13 @@ internal static class Program
                         $"{PanelCladdingSpawnPlanningService.ResolveMaterialFamilyLayer(material)}::{material}",
                     CladdingValue = material,
                     CoverageValue = coverageValue,
-                    LegacyCoverageValue = legacyCoverageValue,
                     CoveredCellLabels = new[] { "0A", "1A" }
                 }
             }
         };
     }
 
-    private static void VerifyLiveRepositoryMigrationContract()
+    private static void VerifyLiveRepositoryContract()
     {
         string root = FindRepositoryRoot();
         string source = File.ReadAllText(Path.Combine(
@@ -175,12 +160,12 @@ internal static class Program
             "Live",
             "PanelCladding",
             "LivePanelCladdingSurfaceSyncRepository.cs"));
-        Require(source.Contains("ResolveStoredValue(", StringComparison.Ordinal) &&
-                source.Contains("PanelCladdingSurfaceCoverageService.LegacyUserTextKey",
-                    StringComparison.Ordinal) &&
+        Require(!source.Contains("CW_1.03", StringComparison.Ordinal) &&
+                !source.Contains("LegacyUserTextKey", StringComparison.Ordinal) &&
+                !source.Contains("IsDeprecatedKey", StringComparison.Ordinal) &&
                 source.Contains("PanelCladdingSurfaceCoverageService.UserTextKey",
                     StringComparison.Ordinal),
-            "Live sync must resolve dual keys, delete the legacy alias, and write the canonical key.");
+            "Live sync must write the canonical key and neither read nor delete the deprecated one.");
     }
 
     private static string FindRepositoryRoot()

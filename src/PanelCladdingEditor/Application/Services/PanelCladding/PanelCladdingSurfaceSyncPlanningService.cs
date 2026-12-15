@@ -634,8 +634,7 @@ public sealed class PanelCladdingSurfaceSyncPlanningService
                     CoverageChanged = !string.Equals(
                         surface.CoverageValue,
                         desiredCoverage.Data,
-                        StringComparison.Ordinal) ||
-                        !string.IsNullOrWhiteSpace(surface.LegacyCoverageValue),
+                        StringComparison.Ordinal),
                     CidChanged = !string.Equals(
                         surface.Cid.Trim(),
                         desiredCid,

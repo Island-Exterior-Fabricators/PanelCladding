@@ -39,7 +39,7 @@ internal static class Program
                     Guide("40000000-0000-0000-0000-000000000003", (25d, 0d), (25d, 200d)),
                     Guide("40000000-0000-0000-0000-000000000004", (75d, 0d), (75d, 200d))
                 })])).Panels.Single();
-        Require(!plan.UserTextWrites.ContainsKey(PanelCladdingKeyService.MergeMaskKey),
+        Require(!plan.UserTextWrites.ContainsKey("CW_2.10_MERGE_MASK"),
             "Continuous PCcreate guides must default to segmented tracks without a merge mask.");
         PanelCladdingKeySet parsed = Required(keys.Parse(plan.UserTextWrites, 100d, 200d, 0.001d));
         Require(parsed.Topology.MergeRuns.Count == 0 && parsed.Topology.MissingSegments.Count == 0 &&
@@ -74,9 +74,9 @@ internal static class Program
             },
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
-                [PanelCladdingKeyService.SegmentMaskKey] = "stale-segment",
-                [PanelCladdingKeyService.MergeMaskKey] = "stale-merge",
-                [PanelCladdingKeyService.HideMaskKey] = "stale-hide",
+                ["CW_2.12_DELETE_MASK"] = "stale-segment",
+                ["CW_2.10_MERGE_MASK"] = "stale-merge",
+                ["CW_2.11_HIDE_MASK"] = "stale-hide",
                 ["CustomNote"] = "preserve"
             });
         PanelCladdingCreatePanelPlan plan = Required(planner.CreatePlan([snapshot])).Panels.Single();
@@ -97,15 +97,13 @@ internal static class Program
         Require(topology.MissingSegments.ToHashSet().SetEquals(expectedMissing),
             "Screenshot guide spans did not produce the expected three absent horizontal atoms.");
         Require(topology.MergeRuns.Count == 0 &&
-                !plan.UserTextWrites.ContainsKey(PanelCladdingKeyService.MergeMaskKey),
+                !plan.UserTextWrites.ContainsKey("CW_2.10_MERGE_MASK"),
             "The continuous full-height vertical guide must remain segmented around partial horizontal tracks.");
         Require(!plan.UserTextWrites.Keys.Any(keys.IsCladdingCellKey),
             "PCcreate must not generate cladding cell placeholders.");
-        Require(plan.UserTextDeletes.Contains(PanelCladdingKeyService.SegmentMaskKey, StringComparer.OrdinalIgnoreCase) &&
-                plan.UserTextDeletes.Contains(PanelCladdingKeyService.MergeMaskKey, StringComparer.OrdinalIgnoreCase) &&
-                plan.UserTextDeletes.Contains(PanelCladdingKeyService.HideMaskKey, StringComparer.OrdinalIgnoreCase) &&
+        Require(!plan.UserTextDeletes.Any(PanelCladdingKeyService.IsDeprecatedKey) &&
                 !plan.UserTextDeletes.Contains("CustomNote", StringComparer.OrdinalIgnoreCase),
-            "PCcreate did not reset stale masks while preserving unrelated metadata.");
+            "PCcreate must leave deprecated masks and unrelated metadata untouched.");
         Require(plan.Warnings.Count == 1 &&
                 plan.Warnings[0].Contains("GUIDE_NOT_ON_PANEL", StringComparison.Ordinal),
             "The endpoint-only guide was not reported and ignored.");
@@ -149,7 +147,7 @@ internal static class Program
                 })])).Panels.Single();
         PanelCladdingTopologyState topology = Required(keys.DecodeTopology(plan.UserTextWrites, 1, 1));
         Require(topology.MergeRuns.Count == 0 &&
-                !plan.UserTextWrites.ContainsKey(PanelCladdingKeyService.MergeMaskKey),
+                !plan.UserTextWrites.ContainsKey("CW_2.10_MERGE_MASK"),
             "Separate horizontal guides and a continuous vertical guide must all start segmented.");
     }
 
@@ -164,18 +162,16 @@ internal static class Program
                 new(PanelCladdingTopologyAxis.Vertical, 0, 1)
             ]
         };
-        PanelCladdingTopologyPayloads sourceMasks = Required(keys.EncodeTopology(sourceTopology, 2, 1));
-        PanelCladdingTopologyPayloads targetMasks = Required(keys.EncodeTopology(new PanelCladdingTopologyState(), 2, 1));
-        var sourceText = new Dictionary<string, string>(Grid("30", "70", "50", sourceMasks),
+        var sourceText = new Dictionary<string, string>(Grid("30", "70", "50", sourceTopology),
             StringComparer.OrdinalIgnoreCase)
         {
             [PanelCladdingKeyService.GetCellKey(0, "A")] = "MPL-001"
         };
-        var targetText = new Dictionary<string, string>(Grid("20", "160", "65", targetMasks),
+        var targetText = new Dictionary<string, string>(Grid("20", "160", "65", new PanelCladdingTopologyState()),
             StringComparer.OrdinalIgnoreCase)
         {
             [PanelCladdingKeyService.GetCellKey(0, "A")] = "GLS-001",
-            [PanelCladdingKeyService.TypeCodeKey] = "TARGET-TYPE",
+            ["CW_2.14_CLADDING_TYPE"] = "TARGET-TYPE",
             ["CustomNote"] = "preserve"
         };
         PanelCladdingMatchTargetPlan targetPlan = Required(
@@ -194,7 +190,7 @@ internal static class Program
                 applied[PanelCladdingKeyService.GetHorizontalOffsetKey(1)] == "160" &&
                 applied[PanelCladdingKeyService.GetVerticalOffsetKey(0)] == "65" &&
                 applied[PanelCladdingKeyService.GetCellKey(0, "A")] == "GLS-001" &&
-                applied[PanelCladdingKeyService.TypeCodeKey] == "TARGET-TYPE" &&
+                applied["CW_2.14_CLADDING_TYPE"] == "TARGET-TYPE" &&
                 applied["CustomNote"] == "preserve",
             "PCmatchCrv changed target offsets, cells, type metadata, or unrelated text.");
         Require(Required(keys.DecodeTopology(applied, 2, 1)).MissingSegments.ToHashSet()
@@ -213,7 +209,7 @@ internal static class Program
 
         var invalidSourceText = new Dictionary<string, string>(sourceText, StringComparer.OrdinalIgnoreCase)
         {
-            [PanelCladdingKeyService.SegmentMaskKey] = "not-a-topology-payload"
+            [PanelCladdingKeyService.FrameAssignmentsKey] = "not-a-frame-assignment-payload"
         };
         OperationResponse<PanelCladdingMatchPlan> invalidSource =
             new PanelCladdingCurveMatchPlanningService(keys).CreatePlan(
@@ -281,20 +277,20 @@ internal static class Program
         };
         string encoded = Required(assignments.Encode(state, 2, 1, topology));
         var sourceText = new Dictionary<string, string>(Grid(
-            "30", "70", "50", Required(keys.EncodeTopology(topology, 2, 1))))
+            "30", "70", "50", topology))
         {
             [PanelCladdingKeyService.FrameAssignmentsKey] = encoded,
-            [PanelCladdingKeyService.LegacyFrameTypologyKey] = "SOURCE-STALE",
+            ["CW_1.5D_FRAME TYPOLOGY"] = "SOURCE-STALE",
             [PanelCladdingKeyService.GetCellKey(0, "A")] = "MPL-001"
         };
         var targetText = new Dictionary<string, string>(Grid(
-            "20", "160", "65", Required(keys.EncodeTopology(new(), 2, 1))))
+            "20", "160", "65", new PanelCladdingTopologyState()))
         {
             [PanelCladdingKeyService.FrameAssignmentsKey.ToLowerInvariant()] =
                 "{\"v\":1,\"f\":{\"FRM-2\":[\"1D-OLD\"]},\"s\":[{\"a\":\"H\",\"t\":1,\"b\":1,\"c\":[\"1D-OLD\"]}]}",
-            [PanelCladdingKeyService.LegacyFrameTypologyKey.ToLowerInvariant()] = "TARGET-STALE",
-            [PanelCladdingKeyService.SignatureKey] = "STALE-SIGNATURE",
-            [PanelCladdingKeyService.LegacySignatureKey] = "STALE-LEGACY",
+            ["CW_1.5D_FRAME TYPOLOGY".ToLowerInvariant()] = "TARGET-STALE",
+            ["Signature"] = "STALE-SIGNATURE",
+            ["CW_4.00_CLADDING_SIGNATURE"] = "STALE-LEGACY",
             [PanelCladdingKeyService.GetCellKey(0, "A")] = "GLS-001",
             [PanelCladdingKeyService.UnitWidthKey] = "180.00000",
             ["CW_1.01_PID"] = "TARGET-PID",
@@ -309,13 +305,14 @@ internal static class Program
         PanelCladdingMatchPlan plan = Required(planner.CreatePlan(source, targets));
         var legacyFrameText = new Dictionary<string, string>(sourceText);
         legacyFrameText.Remove(PanelCladdingKeyService.FrameAssignmentsKey);
-        legacyFrameText[PanelCladdingKeyService.LegacyFrameAssignmentsKey] = encoded;
+        legacyFrameText["CW_2.09_FRAME_ASSIGNMENTS"] = encoded;
         PanelCladdingMatchTargetPlan migrated = Required(planner.CreatePlan(
             MatchSnapshot(SourceId, legacyFrameText, 100d, 100d), [targets[0]])).Targets.Single();
-        Require(migrated.UserTextWrites[PanelCladdingKeyService.FrameAssignmentsKey] == encoded &&
+        Require(!migrated.UserTextWrites.ContainsKey(PanelCladdingKeyService.FrameAssignmentsKey) &&
                 migrated.UserTextWrites.ContainsKey(PanelCladdingKeyService.FrameConfigBackupKey) &&
-                !migrated.UserTextWrites.Keys.Any(PanelCladdingKeyService.IsRetiredFrameKey),
-            "PCmatchCrv must migrate an older source to the new frame keys.");
+                !migrated.UserTextWrites.Keys.Any(PanelCladdingKeyService.IsDeprecatedKey) &&
+                !migrated.UserTextDeletes.Any(PanelCladdingKeyService.IsDeprecatedKey),
+            "PCmatchCrv must not read the deprecated CW_2.09 assignments of a source, nor touch deprecated target keys.");
         foreach (PanelCladdingMatchTargetPlan targetPlan in plan.Targets)
         {
             PanelCladdingMatchPanelSnapshot target = targets.Single(item => item.ObjectId == targetPlan.ObjectId);
@@ -331,20 +328,17 @@ internal static class Program
                 "Old assignments must be replaced atomically with source topology, including hidden assignments.");
             foreach ((string key, string value) in targetText.Where(item =>
                          !PanelCladdingKeyService.IsTopologyKey(item.Key) &&
-                         !item.Key.Equals(PanelCladdingKeyService.FrameAssignmentsKey, StringComparison.OrdinalIgnoreCase) &&
-                         !item.Key.Equals(PanelCladdingKeyService.LegacyFrameTypologyKey, StringComparison.OrdinalIgnoreCase) &&
-                         !item.Key.Equals(PanelCladdingKeyService.SignatureKey, StringComparison.OrdinalIgnoreCase) &&
-                         !item.Key.Equals(PanelCladdingKeyService.LegacySignatureKey, StringComparison.OrdinalIgnoreCase)))
+                         !item.Key.Equals(PanelCladdingKeyService.FrameAssignmentsKey, StringComparison.OrdinalIgnoreCase)))
             {
                 Require(applied[key] == value, $"PCmatchCrv changed target metadata: {key}.");
             }
-            Require(!applied.ContainsKey(PanelCladdingKeyService.SignatureKey) &&
-                    !applied.ContainsKey(PanelCladdingKeyService.LegacySignatureKey),
-                "PCmatchCrv retained stale signatures.");
+            Require(applied["Signature"] == "STALE-SIGNATURE" &&
+                    applied["CW_4.00_CLADDING_SIGNATURE"] == "STALE-LEGACY" &&
+                    applied["CW_1.5D_FRAME TYPOLOGY".ToLowerInvariant()] == "TARGET-STALE",
+                "PCmatchCrv must leave deprecated signature and typology keys exactly as they are.");
             Require(applied[PanelCladdingKeyService.FrameConfigBackupKey] ==
-                    Required(keys.EncodeFrameConfiguration(topology, 2, 1)) &&
-                    !applied.ContainsKey(PanelCladdingKeyService.LegacyFrameTypologyKey),
-                "PCmatchCrv must copy topology configuration and retire frame typology.");
+                    Required(keys.EncodeFrameConfiguration(topology, 2, 1)),
+                "PCmatchCrv must copy the topology configuration.");
             IReadOnlyList<PanelCladdingExtrusionCurvePlan> curves = Required(
                 new PanelCladdingExtrusionPlanningService().CreatePlan(
                     "TARGET-PID", "TARGET-CID", target.Geometry.Width, target.Geometry.Height, parsed,
@@ -374,9 +368,9 @@ internal static class Program
             MatchSnapshot(SourceId, emptySourceText, 100d, 100d), [targets[0]])).Targets.Single();
         IReadOnlyDictionary<string, string> cleared = PanelCladdingMatchPlanningService.ApplyUserTextPlan(targetText, clear);
         Require(!cleared.ContainsKey(PanelCladdingKeyService.FrameAssignmentsKey) &&
-                !cleared.ContainsKey(PanelCladdingKeyService.LegacyFrameTypologyKey) &&
+                cleared.ContainsKey("CW_1.5D_FRAME TYPOLOGY".ToLowerInvariant()) &&
                 Required(keys.Parse(cleared, 180d, 240d, 0.001d)).FrameAssignments.IsEmpty,
-            "An unassigned source must remove case-variant target assignment and typology keys.");
+            "An unassigned source must remove case-variant target assignments and keep the deprecated typology key.");
 
         var legacySourceText = new Dictionary<string, string>(emptySourceText)
         {
@@ -479,15 +473,13 @@ internal static class Program
         string h0,
         string h1,
         string v0,
-        PanelCladdingTopologyPayloads masks) =>
+        PanelCladdingTopologyState topology) =>
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             [PanelCladdingKeyService.GetHorizontalOffsetKey(0)] = h0,
             [PanelCladdingKeyService.GetHorizontalOffsetKey(1)] = h1,
             [PanelCladdingKeyService.GetVerticalOffsetKey(0)] = v0,
-            [PanelCladdingKeyService.SegmentMaskKey] = masks.SegmentMask,
-            [PanelCladdingKeyService.MergeMaskKey] = masks.MergeMask,
-            [PanelCladdingKeyService.HideMaskKey] = masks.HideMask
+            [PanelCladdingKeyService.FrameConfigBackupKey] = PanelFrameConfigFormat.Format(topology, 2, 1)
         };
 
     private static PanelCladdingMatchPanelSnapshot MatchSnapshot(

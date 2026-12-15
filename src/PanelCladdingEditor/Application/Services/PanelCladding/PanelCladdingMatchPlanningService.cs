@@ -77,8 +77,6 @@ public sealed partial class PanelCladdingMatchPlanningService : IPanelCladdingMa
             var deletes = target.UserText.Keys
                 .Where(IsTransferConfigurationKey)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
-            deletes.Add(PanelCladdingKeyService.SignatureKey);
-            deletes.Add(PanelCladdingKeyService.LegacySignatureKey);
             targetPlans.Add(new PanelCladdingMatchTargetPlan
             {
                 ObjectId = target.ObjectId,
@@ -272,9 +270,6 @@ public sealed partial class PanelCladdingMatchPlanningService : IPanelCladdingMa
         return CladdingCellRegex().IsMatch(key) || string.Equals(
             key,
             PanelCladdingKeyService.CladdingLogicKey,
-            StringComparison.OrdinalIgnoreCase) || string.Equals(
-            key,
-            PanelCladdingKeyService.LegacyUserDefinedCladdingLogicKey,
             StringComparison.OrdinalIgnoreCase);
     }
 

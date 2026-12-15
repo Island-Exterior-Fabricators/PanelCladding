@@ -102,9 +102,12 @@ internal static partial class Program
         {
             ["CW_2.03_OFFSET_H1"] = "30", ["CW_2.04_OFFSET_V1"] = "40", [PanelCladdingKeyService.FrameConfigKey] = json
         };
-        Require(Required(service.ReadCanonicalFrameConfiguration(legacy)) == "1H 1V | delete A1",
-            "Former JSON configurations convert to the readable form.");
-        Require(Same(Required(service.DecodeTopology(legacy, 1, 1)), topology), "Former JSON configurations still decode.");
+        Require(Required(service.ReadCanonicalFrameConfiguration(legacy)) == string.Empty,
+            "A former JSON configuration in CW_1.08 is no longer read.");
+        PanelFrameConfigurationRead fallback = Required(service.ReadTopology(legacy, 1, 1));
+        Require(Same(fallback.Topology, new PanelCladdingTopologyState()) &&
+                fallback.Warning.StartsWith(PanelCladdingKeyService.FrameConfigMissingCode, StringComparison.Ordinal),
+            "A panel without UD_FRAME_CONFIG falls back to the full lattice with a warning.");
         Require(Required(service.ReadCanonicalFrameConfiguration(new Dictionary<string, string>
                 { [PanelCladdingKeyService.FrameConfigKey] = "TBD" })) == string.Empty,
             "Placeholder text is not a frame configuration.");
@@ -113,14 +116,20 @@ internal static partial class Program
         {
             [PanelCladdingKeyService.FrameConfigKey] = "AA", [PanelCladdingKeyService.FrameConfigBackupKey] = "1H 1V | delete A1"
         };
-        Require(Same(Required(service.DecodeTopology(coded, 1, 1)), topology), "A coded panel decodes from its UD_FRAME_CONFIG backup.");
-        RequireFailure(service.DecodeTopology(coded, 2, 1), "PANEL_FRAME_CONFIG_GRID_MISMATCH");
-        RequireFailure(service.DecodeTopology(new Dictionary<string, string> { [PanelCladdingKeyService.FrameConfigKey] = "AA" }, 1, 1),
-            "PANEL_FRAME_CONFIG_BACKUP_MISSING");
-        Require(service.IsClearableCladdingAssignmentKey(PanelCladdingKeyService.LegacyCladdingLogicKey) &&
+        Require(Same(Required(service.DecodeTopology(coded, 1, 1)), topology), "A coded panel decodes from UD_FRAME_CONFIG.");
+        PanelFrameConfigurationRead mismatch = Required(service.ReadTopology(coded, 2, 1));
+        Require(Same(mismatch.Topology, new PanelCladdingTopologyState()) &&
+                mismatch.Warning.StartsWith(PanelCladdingKeyService.FrameConfigUnreadableCode, StringComparison.Ordinal),
+            "A track-count mismatch falls back to the full lattice with a warning.");
+        PanelFrameConfigurationRead codeOnly = Required(service.ReadTopology(
+            new Dictionary<string, string> { [PanelCladdingKeyService.FrameConfigKey] = "AA" }, 1, 1));
+        Require(codeOnly.Warning.StartsWith(PanelCladdingKeyService.FrameConfigMissingCode, StringComparison.Ordinal) &&
+                codeOnly.Warning.Contains("'AA' is not read", StringComparison.Ordinal),
+            "A panel with only a CW_1.08 code warns that the code is not read.");
+        Require(service.IsClearableCladdingAssignmentKey("CW_2.13_CLADDING_LOGIC") &&
                 PanelCladdingKeyService.CladdingLogicKey == "UD_CLADDING_LOGIC",
-            "Cladding logic moved to UD_CLADDING_LOGIC (1.2.2); the retired CW_2.13 key is cleaned up.");
-        Console.WriteLine("[OK] JSON configs convert, codes read from UD_FRAME_CONFIG, cladding logic is UD_CLADDING_LOGIC");
+            "Cladding logic lives in UD_CLADDING_LOGIC; the deprecated CW_2.13 key stays clearable.");
+        Console.WriteLine("[OK] CW_1.08 is never read, UD_FRAME_CONFIG is the only source, gaps fall back with a warning");
     }
 
     private static void VerifyNamingFormat()
@@ -161,8 +170,9 @@ internal static partial class Program
             RequireFailure(PanelNamingFormat.Parse(invalid), "PANEL_NAMING_FORMAT_INVALID");
         }
         Require(PanelNamingFormat.Legacy == new PanelNamingFormat("A", "AA", "01", "01", "01"), "The legacy format is ABC's.");
-        RequireFailure(new PanelCladdingKeyService().DecodeTopology(new Dictionary<string, string> { [PanelCladdingKeyService.FrameConfigKey] = "A" }, 0, 0),
-            "PANEL_FRAME_CONFIG_BACKUP_MISSING");
+        Require(Required(new PanelCladdingKeyService().ReadTopology(
+                new Dictionary<string, string> { [PanelCladdingKeyService.FrameConfigKey] = "A" }, 0, 0)).Warning.Length == 0,
+            "A panel without tracks needs no frame configuration.");
         Console.WriteLine("[OK] PNL format tokens, sequences (I/O skipped, 01..99 -> A1 -> AA) and format text");
     }
 

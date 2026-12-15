@@ -73,18 +73,13 @@ public sealed class LivePanelCladdingCurveTemplateService : ILivePanelCladdingCu
                     $"PANEL_CLADDING_CURVE_TEMPLATE_PANEL_INVALID: {objectId:D}: {layout.Message}"));
                 continue;
             }
+            LivePanelFrameConfigNotice.Write(CommandName, objectId, layout.Data.FrameConfigurationWarning);
             snapshots.Add(new PanelCladdingCurveTemplatePanelSnapshot
             {
                 ObjectId = objectId,
                 HorizontalTrackCount = layout.Data.HorizontalOffsets.Count,
                 VerticalTrackCount = layout.Data.VerticalOffsets.Count,
-                HasMergeMask = layout.Data.Topology.MergeRuns.Count > 0 ||
-                    (!layout.Data.SourceUserText.Any(item =>
-                        (string.Equals(item.Key, PanelCladdingKeyService.FrameConfigKey, StringComparison.OrdinalIgnoreCase) ||
-                         string.Equals(item.Key, PanelCladdingKeyService.FrameConfigBackupKey, StringComparison.OrdinalIgnoreCase) ||
-                         string.Equals(item.Key, PanelCladdingKeyService.LegacyUserDefinedFrameConfigKey, StringComparison.OrdinalIgnoreCase)) &&
-                        !string.IsNullOrWhiteSpace(item.Value)) &&
-                     PanelCladdingKeyService.HasNonblankMergeMask(layout.Data.SourceUserText)),
+                HasMergeMask = layout.Data.Topology.MergeRuns.Count > 0,
                 Topology = layout.Data.Topology
             });
         }
@@ -140,14 +135,12 @@ public sealed class LivePanelCladdingCurveTemplateService : ILivePanelCladdingCu
                 continue;
             }
             foreach (string key in ReadUserText(original).Keys.Where(key =>
-                         PanelCladdingKeyService.IsRetiredFrameKey(key) ||
                          string.Equals(key, PanelCladdingKeyService.FrameAssignmentsKey, StringComparison.OrdinalIgnoreCase) ||
-                         PanelCladdingKeyService.IsTopologyKey(key)))
+                         string.Equals(key, PanelCladdingKeyService.FrameConfigBackupKey, StringComparison.OrdinalIgnoreCase)))
             {
                 DeleteUserTextCaseInsensitive(proposed, key);
             }
             proposed.SetUserString(PanelCladdingKeyService.FrameConfigBackupKey, panelPlan.FrameConfig);
-            LivePanelCladdingCidService.MigrateUserDefinedKeys(proposed);
             LivePanelFrameConfigCodes.Normalize(document, proposed);
             if (!string.IsNullOrWhiteSpace(frameType.Data))
             {

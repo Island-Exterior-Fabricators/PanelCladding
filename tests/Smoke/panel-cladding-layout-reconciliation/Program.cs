@@ -26,7 +26,7 @@ internal static class Program
         VerifyMissingDividerRejectsRequiredBoundary();
         Console.WriteLine("[OK] a target missing a required cladding boundary is rejected before mutation");
 
-        VerifySignatureKeysAreRetiredFromMatchPlans();
+        VerifyDeprecatedKeysAreUntouchedByMatchPlans();
         Console.WriteLine("[OK] touched match targets remove canonical and legacy Signature keys");
 
         VerifyNoFixtureSpecificProductionBranch();
@@ -265,7 +265,7 @@ internal static class Program
                 ["0A"] = "MAT-A",
                 ["1A"] = "MAT-B"
             });
-        PanelCladdingTopologyPayloads masks = Required(keys.EncodeTopology(
+        string masks = Required(keys.EncodeFrameConfiguration(
             new PanelCladdingTopologyState
             {
                 MissingSegments =
@@ -283,9 +283,7 @@ internal static class Program
             values: new Dictionary<string, string>()),
             StringComparer.OrdinalIgnoreCase)
         {
-            [PanelCladdingKeyService.SegmentMaskKey] = masks.SegmentMask,
-            [PanelCladdingKeyService.MergeMaskKey] = masks.MergeMask,
-            [PanelCladdingKeyService.HideMaskKey] = masks.HideMask
+            [PanelCladdingKeyService.FrameConfigBackupKey] = masks
         };
         OperationResponse<PanelCladdingMatchPlan> rejected = planner.CreatePlan(
             Snapshot(SourceId, source, 100d, 60d),
@@ -297,7 +295,7 @@ internal static class Program
             $"Missing required divider did not skip the target: {rejected.Message}");
     }
 
-    private static void VerifySignatureKeysAreRetiredFromMatchPlans()
+    private static void VerifyDeprecatedKeysAreUntouchedByMatchPlans()
     {
         var keys = new PanelCladdingKeyService();
         var planner = new PanelCladdingMatchPlanningService(keys);
@@ -315,20 +313,15 @@ internal static class Program
             new Dictionary<string, string>()),
             StringComparer.OrdinalIgnoreCase)
         {
-            [PanelCladdingKeyService.SignatureKey] = "v4:sha256:old",
-            [PanelCladdingKeyService.LegacySignatureKey] = "legacy"
+            ["Signature"] = "v4:sha256:old",
+            ["CW_4.00_CLADDING_SIGNATURE"] = "legacy"
         };
         PanelCladdingMatchTargetPlan plan = Required(planner.CreatePlan(
             Snapshot(SourceId, source, 100d, 100d),
             [Snapshot(TargetId, target, 80d, 120d)])).Targets.Single();
-        Require(plan.UserTextDeletes.Contains(
-                PanelCladdingKeyService.SignatureKey,
-                StringComparer.OrdinalIgnoreCase) &&
-                plan.UserTextDeletes.Contains(
-                    PanelCladdingKeyService.LegacySignatureKey,
-                    StringComparer.OrdinalIgnoreCase) &&
-                !plan.UserTextWrites.ContainsKey(PanelCladdingKeyService.SignatureKey),
-            "Match planning did not retire both signature keys.");
+        Require(!plan.UserTextDeletes.Any(PanelCladdingKeyService.IsDeprecatedKey) &&
+                !plan.UserTextWrites.Keys.Any(PanelCladdingKeyService.IsDeprecatedKey),
+            "Match planning touched a deprecated signature key.");
 
         string root = FindRepositoryRoot();
         string persistenceSource = string.Join("\n", new[]
@@ -338,12 +331,8 @@ internal static class Program
             Path.Combine(root, "src", "PanelCladdingEditor", "Infrastructure", "Rhino", "Live",
                 "PanelCladding", "LivePanelCladdingSurfaceSyncRepository.cs")
         }.Select(File.ReadAllText));
-        Require(!persistenceSource.Contains(
-                "writes[PanelCladdingKeyService.SignatureKey]",
-                StringComparison.Ordinal) &&
-                !persistenceSource.Contains(
-                    "SetUserString(PanelCladdingKeyService.SignatureKey",
-                    StringComparison.Ordinal),
+        Require(!persistenceSource.Contains("SignatureKey", StringComparison.Ordinal) &&
+                !persistenceSource.Contains("\"Signature\"", StringComparison.Ordinal),
             "A panel save or sync path still produces a Signature user-text value.");
     }
 
@@ -395,13 +384,11 @@ internal static class Program
             string row = label[rowStart..];
             text[PanelCladdingKeyService.GetCellKey(column, row)] = value;
         }
-        PanelCladdingTopologyPayloads masks = Required(keys.EncodeTopology(
+        string masks = Required(keys.EncodeFrameConfiguration(
             new PanelCladdingTopologyState(),
             horizontalOffsets.Count,
             verticalOffsets.Count));
-        text[PanelCladdingKeyService.SegmentMaskKey] = masks.SegmentMask;
-        text[PanelCladdingKeyService.MergeMaskKey] = masks.MergeMask;
-        text[PanelCladdingKeyService.HideMaskKey] = masks.HideMask;
+        text[PanelCladdingKeyService.FrameConfigBackupKey] = masks;
         text[PanelCladdingKeyService.UnitWidthKey] =
             PanelCladdingKeyService.FormatUnitDimension(width);
         text[PanelCladdingKeyService.UnitHeightKey] =

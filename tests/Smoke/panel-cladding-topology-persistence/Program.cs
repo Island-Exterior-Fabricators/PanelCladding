@@ -19,11 +19,45 @@ internal static class Program
         SaveWritesOnlyNonDefaultMasksAndUsesV4Identity();
         StructuralEditorSaveReloadsDeletedAndMergedCurves();
         OffsetEditsPreserveMasksAndAssignments();
+        EditorShowsFrameConfigurationFallback();
 
-        Console.WriteLine("[OK] One panel-level segment mask and one panel-level merge mask round-trip.");
+        Console.WriteLine("[OK] UD_FRAME_CONFIG round-trips deletions and merges; deprecated masks are not read.");
         Console.WriteLine("[OK] Structural Save writes only nondefault topology masks and a topology-sensitive v4 identity.");
         Console.WriteLine("[OK] Deleted boundaries and merged curve runs survive editor Save/reload.");
         Console.WriteLine("[OK] H/V and row/column edits preserve all masks, cladding, profiles, undo, and scoped save/reload.");
+        Console.WriteLine("[OK] PCeditor reports a missing or unreadable UD_FRAME_CONFIG and shows the full H/V lattice.");
+    }
+
+    private static void EditorShowsFrameConfigurationFallback()
+    {
+        var keys = new PanelCladdingKeyService();
+        foreach ((string warning, string expected) in new[]
+        {
+            ($"{PanelCladdingKeyService.FrameConfigMissingCode}: {PanelCladdingKeyService.FrameConfigBackupKey} is missing",
+                "No frame configuration (UD_FRAME_CONFIG) on this panel · showing the full H/V lattice"),
+            ($"{PanelCladdingKeyService.FrameConfigUnreadableCode}: {PanelCladdingKeyService.FrameConfigBackupKey} 'x' cannot be read",
+                "Frame configuration (UD_FRAME_CONFIG) cannot be read · showing the full H/V lattice"),
+            (string.Empty, "Grid metadata loaded")
+        })
+        {
+            PanelCladdingLayout source = BuildLayout(keys, rows: 3, columns: 2, frameConfigurationWarning: warning);
+            var repository = new StatefulRepository(keys, source);
+            var signatures = new PanelCladdingTypeSignatureService(keys);
+            var window = new PanelCladdingEditorWindow(new PanelCladdingEditorController(
+                repository,
+                new PanelCladdingSaveService(repository, signatures),
+                new PanelPreviewRenderer(),
+                signatures))
+            {
+                ShowInTaskbar = false,
+                WindowStyle = WindowStyle.None
+            };
+            Required(window.LoadPanel(source.DocumentPath, source.ObjectId), "Load frame configuration fixture");
+            string status = Field<TextBlock>(window, "FooterStatusText").Text;
+            Require(status.StartsWith(expected, StringComparison.Ordinal),
+                $"PCeditor status for '{warning}' was '{status}'.");
+            window.Close();
+        }
     }
 
     private static void CompactMasksRoundTripAndValidate()
@@ -46,32 +80,42 @@ internal static class Program
         Require(payloads.SegmentMask.Length > 0 && payloads.MergeMask.Length > 0 && payloads.HideMask.Length > 0,
             "Topology payloads were not produced.");
 
+        string frameConfig = Required(
+            keys.EncodeFrameConfiguration(topology, horizontalTrackCount: 2, verticalTrackCount: 1),
+            "Encode frame configuration");
         PanelCladdingTopologyState decoded = Required(keys.DecodeTopology(
             new Dictionary<string, string>
             {
-                [PanelCladdingKeyService.SegmentMaskKey] = payloads.SegmentMask,
-                [PanelCladdingKeyService.MergeMaskKey] = payloads.MergeMask,
-                [PanelCladdingKeyService.HideMaskKey] = payloads.HideMask
+                [PanelCladdingKeyService.FrameConfigBackupKey] = frameConfig
             },
             horizontalTrackCount: 2,
             verticalTrackCount: 1), "Decode topology");
         Require(decoded.MissingSegments.SequenceEqual(topology.MissingSegments),
-            "Segment mask did not round-trip the missing segment.");
+            "UD_FRAME_CONFIG did not round-trip the missing segment.");
         Require(decoded.MergeRuns.SequenceEqual(topology.MergeRuns),
-            "Merge mask did not round-trip the continuous curve run.");
+            "UD_FRAME_CONFIG did not round-trip the continuous curve run.");
 
         PanelCladdingTopologyState legacy = Required(keys.DecodeTopology(
             new Dictionary<string, string>(), 2, 1), "Decode legacy topology");
         Require(legacy.MissingSegments.Count == 0 && legacy.MergeRuns.Count == 0,
-            "A panel without masks must default to all segments present and no joins.");
-        Require(!keys.DecodeTopology(
+            "A panel without a frame configuration must default to all segments present and no joins.");
+        PanelFrameConfigurationRead otherLattice = Required(keys.ReadTopology(
                 new Dictionary<string, string>
                 {
-                    [PanelCladdingKeyService.SegmentMaskKey] = payloads.SegmentMask,
-                    [PanelCladdingKeyService.MergeMaskKey] = payloads.MergeMask,
-                    [PanelCladdingKeyService.HideMaskKey] = payloads.HideMask
-                }, 1, 1).Success,
-            "A topology payload was accepted for a different lattice.");
+                    [PanelCladdingKeyService.FrameConfigBackupKey] = frameConfig
+                }, 1, 1), "Read frame configuration for a different lattice");
+        Require(otherLattice.Topology.MissingSegments.Count == 0 && otherLattice.Topology.MergeRuns.Count == 0 &&
+                otherLattice.Warning.StartsWith(PanelCladdingKeyService.FrameConfigUnreadableCode, StringComparison.Ordinal),
+            "A frame configuration for a different lattice was not replaced by the full lattice with a warning.");
+        PanelCladdingTopologyState masksOnly = Required(keys.DecodeTopology(
+            new Dictionary<string, string>
+            {
+                ["CW_2.12_DELETE_MASK"] = payloads.SegmentMask,
+                ["CW_2.10_MERGE_MASK"] = payloads.MergeMask,
+                ["CW_2.11_HIDE_MASK"] = payloads.HideMask
+            }, 2, 1), "Decode deprecated masks");
+        Require(masksOnly.MissingSegments.Count == 0 && masksOnly.MergeRuns.Count == 0,
+            "Deprecated mask keys must not be read.");
 
         var invalid = new PanelCladdingTopologyState
         {
@@ -207,7 +251,7 @@ internal static class Program
         Require(!FieldValue<bool>(window, "_dirty") && !FieldValue<bool>(window, "_structuralDirty"),
             "Successful structural Save did not return the editor to Saved state.");
         Require(repository.Current.SourceUserText.ContainsKey(PanelCladdingKeyService.FrameConfigBackupKey) &&
-                !repository.Current.SourceUserText.Keys.Any(PanelCladdingKeyService.IsRetiredFrameKey),
+                !repository.Current.SourceUserText.Keys.Any(PanelCladdingKeyService.IsDeprecatedKey),
             "Editor Save did not persist combined configuration and remove legacy masks.");
     }
 
@@ -333,7 +377,8 @@ internal static class Program
         }
     }
 
-    private static PanelCladdingLayout BuildLayout(PanelCladdingKeyService keys, int rows, int columns)
+    private static PanelCladdingLayout BuildLayout(
+        PanelCladdingKeyService keys, int rows, int columns, string frameConfigurationWarning = "")
     {
         double[] horizontal = Enumerable.Range(1, rows - 1).Select(index => index * 10d).ToArray();
         double[] vertical = Enumerable.Range(1, columns - 1).Select(index => index * 10d).ToArray();
@@ -370,7 +415,8 @@ internal static class Program
             Topology = keySet.Topology,
             SourceUserText = userText,
             Preview = new PanelPreviewGeometry(),
-            WorkbookPath = string.Empty
+            WorkbookPath = string.Empty,
+            FrameConfigurationWarning = frameConfigurationWarning
         };
     }
 

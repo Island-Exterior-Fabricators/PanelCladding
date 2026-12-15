@@ -306,6 +306,7 @@ public sealed partial class LivePanelCladdingRepository : ILivePanelCladdingRepo
             Cells = keys.Data.Cells,
             Topology = keys.Data.Topology,
             FrameAssignments = keys.Data.FrameAssignments,
+            FrameConfigurationWarning = keys.Data.FrameConfigurationWarning,
             SourceUserText = userText,
             Preview = previewData.Preview,
             WorkbookPath = document.Strings.GetValue(PanelCladdingKeyService.WorkbookPathDocumentKey) ?? string.Empty
@@ -560,11 +561,11 @@ public sealed partial class LivePanelCladdingRepository : ILivePanelCladdingRepo
         var strings = ReadUserText(rhinoObject);
         foreach ((string key, string value) in strings.OrderBy(item => item.Key, StringComparer.OrdinalIgnoreCase))
         {
-            if (key.StartsWith("CW_2.", StringComparison.OrdinalIgnoreCase) ||
-                key.StartsWith("CW_4.", StringComparison.OrdinalIgnoreCase) ||
-                key.StartsWith("UD_", StringComparison.OrdinalIgnoreCase) ||
-                key.StartsWith("CW_9.", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(key, PanelCladdingKeyService.FrameConfigKey, StringComparison.OrdinalIgnoreCase))
+            if (!PanelCladdingKeyService.IsDeprecatedKey(key) &&
+                (key.StartsWith("CW_2.", StringComparison.OrdinalIgnoreCase) ||
+                 key.StartsWith("CW_4.", StringComparison.OrdinalIgnoreCase) ||
+                 key.StartsWith("UD_", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(key, PanelCladdingKeyService.FrameConfigKey, StringComparison.OrdinalIgnoreCase)))
             {
                 payload.Append('|').Append(key).Append('=').Append(value);
             }

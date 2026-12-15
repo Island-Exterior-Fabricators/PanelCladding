@@ -68,26 +68,22 @@ internal static class Program
             "Cladding-only save changed extrusion offsets.");
         Require(source.Cells.All(cell => cladding.UserTextWrites.ContainsKey(cell.UserTextKey)) &&
                 cladding.UserTextWrites.ContainsKey(PanelCladdingKeyService.CladdingLogicKey) &&
-                !cladding.UserTextWrites.ContainsKey(PanelCladdingKeyService.SignatureKey) &&
-                cladding.UserTextDeletes.Contains(
-                    PanelCladdingKeyService.SignatureKey,
-                    StringComparer.OrdinalIgnoreCase),
-            "Cladding-only save omitted logical cells/logic or did not retire Signature.");
+                !cladding.UserTextWrites.Keys.Any(PanelCladdingKeyService.IsDeprecatedKey) &&
+                !cladding.UserTextDeletes.Any(PanelCladdingKeyService.IsDeprecatedKey),
+            "Cladding-only save omitted logical cells/logic or touched a deprecated key.");
 
         PanelAttributeCommitRequest extrusions = Save(source, PanelCladdingSaveScope.Extrusions);
         Require(extrusions.UserTextWrites.ContainsKey(PanelCladdingKeyService.FrameConfigBackupKey) &&
-                !extrusions.UserTextWrites.Keys.Any(PanelCladdingKeyService.IsRetiredFrameKey),
-            "Extrusion-only save must persist combined configuration without retired keys.");
+                !extrusions.UserTextWrites.Keys.Any(PanelCladdingKeyService.IsDeprecatedKey),
+            "Extrusion-only save must persist combined configuration without deprecated keys.");
         Require(extrusions.UserTextWrites.Keys.Any(keys.IsOffsetKey),
             "Extrusion-only save omitted offsets.");
         Require(!extrusions.UserTextWrites.Keys.Any(keys.IsCladdingCellKey) &&
                 !extrusions.UserTextDeletes.Any(keys.IsCladdingCellKey) &&
-                !extrusions.UserTextWrites.ContainsKey(PanelCladdingKeyService.TypeCodeKey) &&
-                !extrusions.UserTextWrites.ContainsKey(PanelCladdingKeyService.SignatureKey) &&
-                extrusions.UserTextDeletes.Contains(
-                    PanelCladdingKeyService.SignatureKey,
-                    StringComparer.OrdinalIgnoreCase),
-            "Extrusion-only save changed cladding assignments/type or retained Signature.");
+                !extrusions.UserTextWrites.ContainsKey("CW_2.14_CLADDING_TYPE") &&
+                !extrusions.UserTextWrites.Keys.Any(PanelCladdingKeyService.IsDeprecatedKey) &&
+                !extrusions.UserTextDeletes.Any(PanelCladdingKeyService.IsDeprecatedKey),
+            "Extrusion-only save changed cladding assignments/type or touched a deprecated key.");
 
         PanelAttributeCommitRequest both = Save(source, PanelCladdingSaveScope.Both);
         Require(both.UserTextWrites.ContainsKey(PanelCladdingKeyService.FrameConfigBackupKey) &&
@@ -97,17 +93,13 @@ internal static class Program
 
         foreach (PanelAttributeCommitRequest commit in new[] { cladding, extrusions, both })
         {
-            Require(!commit.UserTextWrites.Keys.Any(PanelCladdingKeyService.IsRetiredCladdingTypeKey),
-                "A save scope recreated suspended cladding type metadata.");
-            foreach (string key in source.SourceUserText.Keys.Where(PanelCladdingKeyService.IsRetiredCladdingTypeKey))
-            {
-                Require(commit.UserTextDeletes.Contains(key, StringComparer.OrdinalIgnoreCase),
-                    $"A save scope retained retired type key {key}.");
-            }
+            Require(!commit.UserTextWrites.Keys.Any(PanelCladdingKeyService.IsDeprecatedKey) &&
+                    !commit.UserTextDeletes.Any(PanelCladdingKeyService.IsDeprecatedKey),
+                "A save scope wrote or deleted a deprecated key; only PCclear removes them.");
             Require(!commit.UserTextDeletes.Contains("CW_1.10_CAD_TYPE", StringComparer.OrdinalIgnoreCase),
                 "Retired type cleanup removed unrelated CAD type metadata.");
         }
-        Console.WriteLine("[OK] every save scope removes all retired cladding type aliases without regenerating a type.");
+        Console.WriteLine("[OK] every save scope leaves deprecated cladding type aliases untouched without regenerating a type.");
     }
 
     private static void EditorFooterExposesThreeScopedSaveActions()
@@ -145,8 +137,10 @@ internal static class Program
 
         Invoke(window, "OnSaveExtrusionsClick", window, new RoutedEventArgs());
         Require(repository.Current.SourceUserText.ContainsKey(PanelCladdingKeyService.FrameConfigBackupKey) &&
-                !repository.Current.SourceUserText.Keys.Any(PanelCladdingKeyService.IsRetiredFrameKey),
-            "Save Extrusions must store combined configuration without retired attributes.");
+                repository.LastCommit is not null &&
+                !repository.LastCommit.UserTextWrites.Keys.Any(PanelCladdingKeyService.IsDeprecatedKey) &&
+                !repository.LastCommit.UserTextDeletes.Any(PanelCladdingKeyService.IsDeprecatedKey),
+            "Save Extrusions must store the frame configuration and leave deprecated keys untouched.");
         Require(!FieldValue<bool>(window, "_structuralDirty"),
             "Save Extrusions did not clear extrusion dirty state.");
         Invoke(window, "OnSaveCladdingClick", window, new RoutedEventArgs());
@@ -203,12 +197,12 @@ internal static class Program
         {
             [PanelCladdingKeyService.GetHorizontalOffsetKey(0)] = "20.00000",
             [PanelCladdingKeyService.GetVerticalOffsetKey(0)] = "15.00000",
-            [PanelCladdingKeyService.TypeCodeKey] = "WT01-2X2-EXISTING",
+            ["CW_2.14_CLADDING_TYPE"] = "WT01-2X2-EXISTING",
             ["cw_2.13_cladding_type"] = "INTERIM",
             ["CW_1.10_CLADDING_TYPE"] = "PREVIOUS",
-            [PanelCladdingKeyService.LegacyTypeCodeKey] = "LEGACY",
+            ["CW_4.00_CLADDING_TYPE"] = "LEGACY",
             ["CW_1.10_CAD_TYPE"] = "PRESERVE",
-            [PanelCladdingKeyService.SignatureKey] = "v4:sha256:existing"
+            ["Signature"] = "v4:sha256:existing"
         };
         return new PanelCladdingLayout
         {

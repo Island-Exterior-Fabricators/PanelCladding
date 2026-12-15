@@ -35,11 +35,11 @@ internal static class Program
     {
         var keys = new PanelCladdingKeyService();
         var planner = new PanelCladdingMatchPlanningService(keys);
-        PanelCladdingTopologyPayloads sourceMasks = Masks(keys, new PanelCladdingTopologyState
+        string sourceMasks = Masks(keys, new PanelCladdingTopologyState
         {
             MissingSegments = [new(PanelCladdingTopologyAxis.Horizontal, 0, 0)]
         });
-        PanelCladdingTopologyPayloads targetMasks = Masks(keys, new PanelCladdingTopologyState
+        string targetMasks = Masks(keys, new PanelCladdingTopologyState
         {
             MergeRuns = [new(PanelCladdingTopologyAxis.Horizontal, 0, 0, 1)]
         });
@@ -51,8 +51,8 @@ internal static class Program
         var targetText = new Dictionary<string, string>(GridText("75", "80", targetMasks), StringComparer.OrdinalIgnoreCase)
         {
             [PanelCladdingKeyService.GetCellKey(0, "A")] = PanelCladdingKeyService.PersistedBlankCellValue,
-            [PanelCladdingKeyService.TypeCodeKey] = "TARGET-TYPE-PRESERVE",
-            [PanelCladdingKeyService.SignatureKey] = "target-signature-preserve",
+            ["CW_2.14_CLADDING_TYPE"] = "TARGET-TYPE-PRESERVE",
+            ["Signature"] = "target-signature-preserve",
             ["CustomNote"] = "preserve"
         };
 
@@ -75,21 +75,18 @@ internal static class Program
                 plan.UserTextWrites.ContainsKey(PanelCladdingKeyService.CladdingLogicKey),
             "PCmatchSrf planned a write outside cell assignments and their derived logic.");
         Require(plan.UserTextDeletes.All(key => keys.IsCladdingCellKey(key) ||
-                string.Equals(key, PanelCladdingKeyService.CladdingLogicKey, StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(key, PanelCladdingKeyService.SignatureKey, StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(key, PanelCladdingKeyService.LegacySignatureKey, StringComparison.OrdinalIgnoreCase)),
-            "PCmatchSrf planned a non-cell deletion other than retired Signature keys.");
+                string.Equals(key, PanelCladdingKeyService.CladdingLogicKey, StringComparison.OrdinalIgnoreCase)),
+            "PCmatchSrf planned a deletion outside cell assignments and their derived logic.");
 
         IReadOnlyDictionary<string, string> applied =
             PanelCladdingMatchPlanningService.ApplyUserTextPlan(targetText, plan);
         Require(applied[PanelCladdingKeyService.GetHorizontalOffsetKey(0)] == "75" &&
                 applied[PanelCladdingKeyService.GetVerticalOffsetKey(0)] == "80" &&
-                applied[PanelCladdingKeyService.SegmentMaskKey] == targetMasks.SegmentMask &&
-                applied[PanelCladdingKeyService.MergeMaskKey] == targetMasks.MergeMask &&
-                applied[PanelCladdingKeyService.TypeCodeKey] == "TARGET-TYPE-PRESERVE" &&
-                !applied.ContainsKey(PanelCladdingKeyService.SignatureKey) &&
+                applied[PanelCladdingKeyService.FrameConfigBackupKey] == targetMasks &&
+                applied["CW_2.14_CLADDING_TYPE"] == "TARGET-TYPE-PRESERVE" &&
+                applied.ContainsKey("Signature") &&
                 applied["CustomNote"] == "preserve",
-            "PCmatchSrf changed target-owned layout, topology, type metadata, unrelated text, or retained Signature.");
+            "PCmatchSrf changed target-owned layout, topology, type metadata, unrelated text, or removed Signature.");
         Console.WriteLine("[OK] a blank source region expands across every compatible target physical cell.");
     }
 
@@ -162,19 +159,18 @@ internal static class Program
     private static IReadOnlyDictionary<string, string> GridText(
         string horizontal,
         string vertical,
-        PanelCladdingTopologyPayloads masks) =>
+        string masks) =>
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             [PanelCladdingKeyService.GetHorizontalOffsetKey(0)] = horizontal,
             [PanelCladdingKeyService.GetVerticalOffsetKey(0)] = vertical,
-            [PanelCladdingKeyService.SegmentMaskKey] = masks.SegmentMask,
-            [PanelCladdingKeyService.MergeMaskKey] = masks.MergeMask
+            [PanelCladdingKeyService.FrameConfigBackupKey] = masks
         };
 
-    private static PanelCladdingTopologyPayloads Masks(
+    private static string Masks(
         PanelCladdingKeyService keys,
         PanelCladdingTopologyState topology) =>
-        Required(keys.EncodeTopology(topology, horizontalTrackCount: 1, verticalTrackCount: 1));
+        Required(keys.EncodeFrameConfiguration(topology, horizontalTrackCount: 1, verticalTrackCount: 1));
 
     private static IEnumerable<string> CellKeys()
     {

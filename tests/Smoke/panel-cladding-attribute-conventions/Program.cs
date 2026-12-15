@@ -57,8 +57,8 @@ internal static class Program
         Require(service.Decode(new Dictionary<string, string>
                 {
                     ["CW_2.09_FRAME_ASSIGNMENTS"] = Payload
-                }, 0, 0, topology) is { Success: true, Data.IsEmpty: false },
-            "The legacy CW_2.09 payload still reads when UD_FRAME_ASSIGNMENTS is blank.");
+                }, 0, 0, topology) is { Success: true, Data.IsEmpty: true },
+            "The deprecated CW_2.09 payload is never read, even when UD_FRAME_ASSIGNMENTS is blank.");
 
         var text = new Dictionary<string, string>
         {

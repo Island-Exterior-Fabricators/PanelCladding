@@ -14,42 +14,46 @@ internal static class Program
     [STAThread]
     private static int Main()
     {
-        HideMaskRoundTripsAndRemainsBackwardCompatible();
+        HideStateRoundTripsInFrameConfiguration();
         HiddenSegmentsRemainLogicalButDoNotSpawn();
         HiddenTracksDoNotCollapse();
         CurveMatchCopiesAllTopologyMasks();
         EditorExposesAReversibleHiddenState();
         EditorHideDoesNotCollapseTheGrid();
-        Console.WriteLine("[OK] CW_2.11_HIDE_MASK round-trips with legacy two-mask compatibility.");
+        Console.WriteLine("[OK] the hide state round-trips in UD_FRAME_CONFIG; the deprecated CW_2.11_HIDE_MASK is not read.");
         Console.WriteLine("[OK] hidden atoms retain the logical grid and are omitted from PCbake plans.");
         Console.WriteLine("[OK] full hidden tracks do not collapse or renumber cladding cells.");
         Console.WriteLine("[OK] PCmatchCrv and PCeditor include the hide state.");
         return 0;
     }
 
-    private static void HideMaskRoundTripsAndRemainsBackwardCompatible()
+    private static void HideStateRoundTripsInFrameConfiguration()
     {
         var keys = new PanelCladdingKeyService();
         PanelCladdingTopologyState source = HiddenFixture();
         PanelCladdingTopologyPayloads payloads = Required(keys.EncodeTopology(source, 3, 1));
-        Require(!string.IsNullOrWhiteSpace(payloads.HideMask), "Hide mask was not encoded.");
+        Require(!string.IsNullOrWhiteSpace(payloads.HideMask), "Hide state was not validated.");
         var text = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
-            [PanelCladdingKeyService.SegmentMaskKey] = payloads.SegmentMask,
-            [PanelCladdingKeyService.MergeMaskKey] = payloads.MergeMask,
-            [PanelCladdingKeyService.HideMaskKey] = payloads.HideMask
+            [PanelCladdingKeyService.FrameConfigBackupKey] = Required(keys.EncodeFrameConfiguration(source, 3, 1))
         };
         PanelCladdingTopologyState decoded = Required(keys.DecodeTopology(text, 3, 1));
         Require(decoded.HiddenSegments.ToHashSet().SetEquals(source.HiddenSegments),
-            "Encoded hide mask did not restore the selected atoms.");
+            "UD_FRAME_CONFIG did not restore the hidden atoms.");
         Require(decoded.MissingSegments.Count == 0, "Hidden atoms were decoded as deleted atoms.");
 
-        text.Remove(PanelCladdingKeyService.HideMaskKey);
-        PanelCladdingTopologyState legacy = Required(keys.DecodeTopology(text, 3, 1));
-        Require(legacy.HiddenSegments.Count == 0,
-            "A legacy segment/merge pair did not default to an empty hide mask.");
-        Require(PanelCladdingKeyService.IsTopologyKey(PanelCladdingKeyService.HideMaskKey),
-            "CW_2.11_HIDE_MASK is not owned by topology cleanup/persistence.");
+        var masksOnly = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["CW_2.12_DELETE_MASK"] = payloads.SegmentMask,
+            ["CW_2.10_MERGE_MASK"] = payloads.MergeMask,
+            ["CW_2.11_HIDE_MASK"] = payloads.HideMask
+        };
+        PanelCladdingTopologyState ignored = Required(keys.DecodeTopology(masksOnly, 3, 1));
+        Require(ignored.HiddenSegments.Count == 0,
+            "The deprecated CW_2.11_HIDE_MASK must not be read.");
+        Require(!PanelCladdingKeyService.IsTopologyKey("CW_2.11_HIDE_MASK") &&
+                PanelCladdingKeyService.IsDeprecatedKey("CW_2.11_HIDE_MASK"),
+            "CW_2.11_HIDE_MASK is deprecated, not a topology key.");
 
         PanelCladdingTopologyState invalid = new()
         {
@@ -68,13 +72,10 @@ internal static class Program
             ],
             MergeRuns = [new(PanelCladdingTopologyAxis.Horizontal, 0, 0, 1)]
         };
-        PanelCladdingTopologyPayloads hiddenMergedPayloads = Required(keys.EncodeTopology(hiddenMerged, 1, 1));
         PanelCladdingTopologyState hiddenMergedDecoded = Required(keys.DecodeTopology(
             new Dictionary<string, string>
             {
-                [PanelCladdingKeyService.SegmentMaskKey] = hiddenMergedPayloads.SegmentMask,
-                [PanelCladdingKeyService.MergeMaskKey] = hiddenMergedPayloads.MergeMask,
-                [PanelCladdingKeyService.HideMaskKey] = hiddenMergedPayloads.HideMask
+                [PanelCladdingKeyService.FrameConfigBackupKey] = Required(keys.EncodeFrameConfiguration(hiddenMerged, 1, 1))
             }, 1, 1));
         Require(hiddenMergedDecoded.MergeRuns.SequenceEqual(hiddenMerged.MergeRuns),
             "A fully hidden merged curve lost its merge state.");
@@ -164,10 +165,9 @@ internal static class Program
     {
         var keys = new PanelCladdingKeyService();
         PanelCladdingTopologyPayloads sourceMasks = Required(keys.EncodeTopology(HiddenFixture(), 3, 1));
-        PanelCladdingTopologyPayloads targetMasks = Required(keys.EncodeTopology(new PanelCladdingTopologyState(), 3, 1));
         PanelCladdingMatchTargetPlan plan = Required(new PanelCladdingCurveMatchPlanningService(keys).CreatePlan(
-            Snapshot(Guid.Parse("11111111-1111-1111-1111-111111111111"), 90d, 160d, [40d, 80d, 120d], [45d], sourceMasks),
-            [Snapshot(Guid.Parse("22222222-2222-2222-2222-222222222222"), 120d, 240d, [60d, 120d, 180d], [70d], targetMasks)])).Targets.Single();
+            Snapshot(Guid.Parse("11111111-1111-1111-1111-111111111111"), 90d, 160d, [40d, 80d, 120d], [45d], HiddenFixture()),
+            [Snapshot(Guid.Parse("22222222-2222-2222-2222-222222222222"), 120d, 240d, [60d, 120d, 180d], [70d], new PanelCladdingTopologyState())])).Targets.Single();
         Require(plan.UserTextWrites.Count == 1 &&
                 plan.UserTextWrites.ContainsKey(PanelCladdingKeyService.FrameConfigBackupKey) &&
                 Required(keys.EncodeTopology(Required(keys.DecodeTopology(plan.UserTextWrites, 3, 1)), 3, 1)).HideMask == sourceMasks.HideMask,
@@ -280,13 +280,11 @@ internal static class Program
         double height,
         IReadOnlyList<double> horizontal,
         IReadOnlyList<double> vertical,
-        PanelCladdingTopologyPayloads masks)
+        PanelCladdingTopologyState topology)
     {
         var text = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
-            [PanelCladdingKeyService.SegmentMaskKey] = masks.SegmentMask,
-            [PanelCladdingKeyService.MergeMaskKey] = masks.MergeMask,
-            [PanelCladdingKeyService.HideMaskKey] = masks.HideMask
+            [PanelCladdingKeyService.FrameConfigBackupKey] = PanelFrameConfigFormat.Format(topology, horizontal.Count, vertical.Count)
         };
         for (int index = 0; index < horizontal.Count; index++)
         {

@@ -32,7 +32,7 @@ internal static class Program
         VerifyPlans();
         VerifyWindow();
         VerifyLiveSourceContract();
-        Console.WriteLine("[OK] Same cladding compares the parsed cell map and regions, not the JSON text; legacy CW_9.01 logic is read.");
+        Console.WriteLine("[OK] Same cladding compares the parsed cell map and regions, not the JSON text; deprecated CW_9.01 logic is ignored.");
         Console.WriteLine("[OK] Same extrusion compares the CW_1.08_FRAME_CONFIG code; panels without logic or code have no group.");
         Console.WriteLine("[OK] The scope of a save selects the groups; a changed H/V count blocks batch apply.");
         Console.WriteLine("[OK] PCeditor outlines the edited panel and sends the current view's group as companions; switching views swaps the group.");
@@ -52,8 +52,8 @@ internal static class Program
         Require(service.CladdingSignature(Text((PanelCladdingKeyService.CladdingLogicKey,
                 "{\"0A\":\"0B\",\"0B\":\"AL-01\",\"1A\":\"GL-02\",\"1B\":\"\"}"))) == reference,
             "The owner chosen inside one region split the same cladding.");
-        Require(service.CladdingSignature(Text((PanelCladdingKeyService.LegacyUserDefinedCladdingLogicKey, Logic))) == reference,
-            "Legacy CW_9.01 logic is not read through the existing reader.");
+        Require(service.CladdingSignature(Text(("CW_9.01_CLADDING_LOGIC", Logic))) == string.Empty,
+            "Deprecated CW_9.01 logic is read.");
         Require(service.CladdingSignature(Text((PanelCladdingKeyService.CladdingLogicKey,
                 "{\"0A\":\"AL-01\",\"0B\":\"AL-01\",\"1A\":\"GL-02\",\"1B\":\"\"}"))) != reference,
             "Two regions with one material compare equal to one merged region.");
@@ -239,7 +239,8 @@ internal static class Program
             (PanelCladdingKeyService.CladdingLogicKey, "{\"1B\":\"\",\"1A\":\"GL-02\",\"0B\":\"0A\",\"0A\":\"AL-01\"}"),
             (PanelCladdingKeyService.FrameConfigKey, "AA"))),
         Candidate(LegacyCladding, Text(
-            (PanelCladdingKeyService.LegacyUserDefinedCladdingLogicKey, Logic),
+            (PanelCladdingKeyService.CladdingLogicKey, Logic),
+            ("CW_9.01_CLADDING_LOGIC", "{\"0A\":\"XX-99\",\"0B\":\"\",\"1A\":\"\",\"1B\":\"\"}"),
             (PanelCladdingKeyService.FrameConfigKey, "AB"))),
         Candidate(SameCodeOnly, Text(
             (PanelCladdingKeyService.CladdingLogicKey, "{\"0A\":\"AL-02\",\"0B\":\"0A\",\"1A\":\"GL-02\",\"1B\":\"\"}"),

@@ -83,17 +83,28 @@ internal static class Program
         var shortLogic = new Dictionary<string, string>(Grid) { [Logic] = "{\"0A\":\"AL-01\"}" };
         RequireFailure(keys.Parse(shortLogic, 30d, 40d, 0.001d), "PANEL_CLADDING_LOGIC_GRID_MISMATCH");
         var badFrame = new Dictionary<string, string>(configured) { [PanelCladdingKeyService.FrameConfigBackupKey] = "2H 1V" };
-        RequireFailure(keys.Parse(badFrame, 30d, 40d, 0.001d), "PANEL_FRAME_CONFIG_GRID_MISMATCH");
+        PanelCladdingKeySet badFrameParsed = Required(keys.Parse(badFrame, 30d, 40d, 0.001d));
+        Require(badFrameParsed.FrameConfigurationWarning.StartsWith(PanelCladdingKeyService.FrameConfigUnreadableCode, StringComparison.Ordinal) &&
+                badFrameParsed.Topology.MissingSegments.Count == 0 && Value(badFrameParsed, "0A") == "AL-01",
+            "A frame configuration that does not fit the grid reads as the full lattice with a warning.");
 
         var legacy = new Dictionary<string, string>(Grid)
         {
-            [PanelCladdingKeyService.LegacyUserDefinedCladdingLogicKey] = "{\"0A\":\"\",\"0B\":\"0A\",\"1A\":\"\",\"1B\":\"\"}",
+            ["CW_9.01_CLADDING_LOGIC"] = "{\"0A\":\"\",\"0B\":\"0A\",\"1A\":\"\",\"1B\":\"\"}",
             [Key("0A")] = "AL-01", [Key("0B")] = "1B", [Key("1B")] = " "
         };
         PanelCladdingKeySet legacyParsed = Required(keys.Parse(legacy, 30d, 40d, 0.001d));
-        Require(legacyParsed.CladdingConfigured && Value(legacyParsed, "0A") == "AL-01" &&
-                Value(legacyParsed, "0B") == "0A" && Value(legacyParsed, "1B") == "",
-            "Ownership-only logic takes root materials from CW_4 once; parents still come from the logic.");
+        Require(!legacyParsed.CladdingConfigured && legacyParsed.Cells.All(cell => cell.Value.Length == 0),
+            "Deprecated CW_9.01 logic and CW_4 materials are never read.");
+        var ownershipOnly = new Dictionary<string, string>(Grid)
+        {
+            [Logic] = "{\"0A\":\"\",\"0B\":\"0A\",\"1A\":\"\",\"1B\":\"\"}",
+            [Key("0A")] = "AL-01", [Key("1B")] = "GL-02"
+        };
+        PanelCladdingKeySet ownershipParsed = Required(keys.Parse(ownershipOnly, 30d, 40d, 0.001d));
+        Require(ownershipParsed.CladdingConfigured && Value(ownershipParsed, "0A") == "" &&
+                Value(ownershipParsed, "0B") == "0A" && Value(ownershipParsed, "1B") == "",
+            "Ownership-only logic keeps its parents and no longer takes materials from CW_4.");
         Console.WriteLine("[OK] configured panels need H/V, logic and frame configuration to agree");
     }
 
@@ -103,7 +114,7 @@ internal static class Program
         var userCladding = new Dictionary<string, string>
         {
             [Key("0A")] = "USER-TYPED", ["CW_4.07_CLADDING_7C"] = "EXTRA", ["CW_2.03_OFFSET_H3"] = "1",
-            [PanelCladdingKeyService.LegacyCladdingLogicKey] = "{}", ["CW_2.13_CLADDING_TYPE"] = "OLD"
+            ["CW_2.13_CLADDING_LOGIC"] = "{}", ["CW_2.13_CLADDING_TYPE"] = "OLD"
         };
         PanelCladdingCreatePanelPlan unconfigured = CreatePlan(planning, userCladding);
         Require(!unconfigured.UserTextWrites.Keys.Any(key => key.StartsWith("CW_4.", StringComparison.OrdinalIgnoreCase) ||
@@ -111,9 +122,9 @@ internal static class Program
             "PCcreate writes no CW_4 placeholders and no cladding logic.");
         Require(!unconfigured.UserTextDeletes.Any(key => key.StartsWith("CW_4.", StringComparison.OrdinalIgnoreCase)) &&
                 unconfigured.UserTextDeletes.Contains("CW_2.03_OFFSET_H3") &&
-                unconfigured.UserTextDeletes.Contains(PanelCladdingKeyService.LegacyCladdingLogicKey) &&
-                unconfigured.UserTextDeletes.Contains("CW_2.13_CLADDING_TYPE"),
-            "PCcreate keeps the user's CW_4 keys and still clears offsets and retired keys.");
+                !unconfigured.UserTextDeletes.Contains("CW_2.13_CLADDING_LOGIC") &&
+                !unconfigured.UserTextDeletes.Contains("CW_2.13_CLADDING_TYPE"),
+            "PCcreate keeps the user's CW_4 keys and the deprecated keys and still clears offsets.");
         Require(unconfigured.UserTextWrites.ContainsKey("CW_2.03_OFFSET_H0") &&
                 unconfigured.UserTextWrites.ContainsKey("CW_2.04_OFFSET_V0") &&
                 unconfigured.UserTextWrites.ContainsKey(PanelCladdingKeyService.FrameConfigBackupKey),
@@ -126,13 +137,13 @@ internal static class Program
         PanelCladdingCreatePanelPlan stale = CreatePlan(planning, new Dictionary<string, string>
         {
             ["ud_cladding_logic"] = "{\"0A\":\"AL-01\"}",
-            [PanelCladdingKeyService.LegacyUserDefinedCladdingLogicKey] = "{\"0A\":\"\"}",
+            ["CW_9.01_CLADDING_LOGIC"] = "{\"0A\":\"\"}",
             [Key("0A")] = "AL-01"
         });
         Require(stale.UserTextDeletes.Contains("ud_cladding_logic") &&
-                stale.UserTextDeletes.Contains(PanelCladdingKeyService.LegacyUserDefinedCladdingLogicKey) &&
+                !stale.UserTextDeletes.Contains("CW_9.01_CLADDING_LOGIC") &&
                 !stale.UserTextDeletes.Contains(Key("0A")),
-            "Logic that no longer fits the grid is removed (UD_ and CW_9.01); CW_4 stays.");
+            "Logic that no longer fits the grid is removed (UD_ only); CW_4 and CW_9.01 stay.");
         PanelCladdingCreatePanelPlan invalid = CreatePlan(planning, new Dictionary<string, string> { [Logic] = "not json" });
         Require(invalid.UserTextDeletes.Contains(Logic), "Unreadable logic is removed as stale.");
         Console.WriteLine("[OK] PCcreate owns the grid only and removes logic only when it no longer fits");

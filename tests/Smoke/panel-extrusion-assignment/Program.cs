@@ -207,7 +207,7 @@ internal static class Program
             Require(Required(keys.EncodeFrameConfiguration(changed, 1, 1), "changed config") != config,
                 "Changing merge, hide or delete state did not change frame config.");
         }
-        VerifyFrameAttributeMigration(keys, layout.Topology, payload);
+        VerifyFrameAttributesReadOnlyFromUdKeys(keys, layout.Topology, payload);
         var invalidMerge = new PanelFrameAssignmentState
         {
             SegmentAssignments =
@@ -222,42 +222,48 @@ internal static class Program
         VerifySavePersistence(layout, state);
     }
 
-    private static void VerifyFrameAttributeMigration(
+    private static void VerifyFrameAttributesReadOnlyFromUdKeys(
         PanelCladdingKeyService keys, PanelCladdingTopologyState topology, string typePayload)
     {
         var assignments = new PanelFrameAssignmentService();
-        PanelCladdingTopologyPayloads masks = Required(keys.EncodeTopology(topology, 1, 1), "legacy masks");
-        string config = Required(keys.EncodeFrameConfiguration(topology, 1, 1), "combined masks");
-        var legacy = new Dictionary<string, string>(StringComparer.Ordinal)
+        PanelCladdingTopologyPayloads masks = Required(keys.EncodeTopology(topology, 1, 1), "deprecated masks");
+        string config = Required(keys.EncodeFrameConfiguration(topology, 1, 1), "frame configuration");
+        string legacyJson = $"{{\"v\":1,\"delete\":\"{masks.SegmentMask}\",\"merge\":\"{masks.MergeMask}\",\"hide\":\"{masks.HideMask}\"}}";
+        var deprecated = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            [PanelCladdingKeyService.SegmentMaskKey.ToLowerInvariant()] = masks.SegmentMask,
-            [PanelCladdingKeyService.MergeMaskKey.ToLowerInvariant()] = masks.MergeMask,
-            [PanelCladdingKeyService.HideMaskKey.ToLowerInvariant()] = masks.HideMask,
-            [PanelCladdingKeyService.LegacyFrameAssignmentsKey.ToLowerInvariant()] = typePayload,
-            [PanelCladdingKeyService.LegacyFrameTypologyKey.ToLowerInvariant()] = "RETIRED",
-            [PanelCladdingKeyService.FrameConfigKey] = " ",
+            ["CW_2.12_DELETE_MASK".ToLowerInvariant()] = masks.SegmentMask,
+            ["CW_2.10_MERGE_MASK".ToLowerInvariant()] = masks.MergeMask,
+            ["CW_2.11_HIDE_MASK".ToLowerInvariant()] = masks.HideMask,
+            ["CW_2.09_FRAME_ASSIGNMENTS".ToLowerInvariant()] = typePayload,
+            ["CW_1.5D_FRAME TYPOLOGY".ToLowerInvariant()] = "RETIRED",
+            [PanelCladdingKeyService.FrameConfigKey] = legacyJson,
+            [PanelCladdingKeyService.FrameConfigBackupKey] = " ",
             [PanelCladdingKeyService.FrameAssignmentsKey] = " "
         };
-        PanelCladdingTopologyState loaded = Required(keys.DecodeTopology(legacy, 1, 1), "legacy fallback config");
-        Require(Required(keys.EncodeFrameConfiguration(loaded, 1, 1), "re-encode legacy") == config &&
-                Required(assignments.Encode(Required(assignments.Decode(legacy, 1, 1, loaded), "legacy type"),
-                    1, 1, loaded), "re-encode legacy type") == typePayload,
-            "PCpid blank placeholders must not hide legacy masks or assignments.");
-        var canonical = new Dictionary<string, string>(legacy)
+        PanelFrameConfigurationRead fallback = Required(keys.ReadTopology(deprecated, 1, 1), "deprecated-only config");
+        Require(fallback.Topology.MissingSegments.Count == 0 && fallback.Topology.MergeRuns.Count == 0 &&
+                fallback.Topology.HiddenSegments.Count == 0 &&
+                fallback.Warning.StartsWith(PanelCladdingKeyService.FrameConfigMissingCode, StringComparison.Ordinal) &&
+                Required(assignments.Encode(Required(assignments.Decode(deprecated, 1, 1, fallback.Topology), "deprecated type"),
+                    1, 1, fallback.Topology), "re-encode deprecated type") != typePayload,
+            "Deprecated masks, CW_1.08 JSON or CW_2.09 assignments were read.");
+        var canonical = new Dictionary<string, string>(deprecated)
         {
-            [PanelCladdingKeyService.FrameConfigKey] = config,
+            [PanelCladdingKeyService.FrameConfigBackupKey] = config,
             [PanelCladdingKeyService.FrameAssignmentsKey] = typePayload,
-            [PanelCladdingKeyService.MergeMaskKey.ToLowerInvariant()] = "obsolete-invalid",
-            [PanelCladdingKeyService.LegacyFrameAssignmentsKey.ToLowerInvariant()] = "obsolete-invalid"
+            ["CW_2.10_MERGE_MASK".ToLowerInvariant()] = "obsolete-invalid",
+            ["CW_2.09_FRAME_ASSIGNMENTS".ToLowerInvariant()] = "obsolete-invalid"
         };
-        Require(keys.DecodeTopology(canonical, 1, 1).Success && assignments.Decode(canonical, 1, 1, topology).Success,
-            "Canonical frame values must take precedence over old keys.");
-        var invalidConfig = new Dictionary<string, string>(legacy) { [PanelCladdingKeyService.FrameConfigKey] = "not-json" };
-        var invalidType = new Dictionary<string, string>(legacy) { [PanelCladdingKeyService.FrameAssignmentsKey] = "not-json" };
-        Require(!keys.DecodeTopology(invalidConfig, 1, 1).Success &&
-                !assignments.Decode(invalidType, 1, 1, topology).Success,
-            "Malformed canonical data must fail instead of restoring legacy values.");
-        var conflictConfig = new Dictionary<string, string>(canonical) { [PanelCladdingKeyService.FrameConfigKey.ToLowerInvariant()] = "different" };
+        PanelFrameConfigurationRead read = Required(keys.ReadTopology(canonical, 1, 1), "canonical config");
+        Require(read.Warning.Length == 0 &&
+                Required(keys.EncodeFrameConfiguration(read.Topology, 1, 1), "re-encode canonical") == config &&
+                Required(assignments.Encode(Required(assignments.Decode(canonical, 1, 1, read.Topology), "canonical type"),
+                    1, 1, read.Topology), "re-encode canonical type") == typePayload,
+            "UD frame values must be read regardless of deprecated keys.");
+        var invalidType = new Dictionary<string, string>(canonical) { [PanelCladdingKeyService.FrameAssignmentsKey] = "not-json" };
+        Require(!assignments.Decode(invalidType, 1, 1, topology).Success,
+            "Malformed frame assignments must fail instead of restoring deprecated values.");
+        var conflictConfig = new Dictionary<string, string>(canonical) { [PanelCladdingKeyService.FrameConfigBackupKey.ToLowerInvariant()] = "different" };
         var conflictType = new Dictionary<string, string>(canonical) { [PanelCladdingKeyService.FrameAssignmentsKey.ToLowerInvariant()] = "different" };
         Require(!keys.DecodeTopology(conflictConfig, 1, 1).Success && !assignments.Decode(conflictType, 1, 1, topology).Success,
             "Conflicting case variants must fail.");
@@ -265,21 +271,24 @@ internal static class Program
                 !PanelCladdingKeyService.ValidateFrameAttributeNames(conflictType).Success &&
                 PanelCladdingKeyService.ValidateFrameAttributeNames(canonical).Success,
             "Live snapshots must reject conflicting names before case-insensitive dictionary normalization.");
-        Require(!keys.DecodeTopology(new Dictionary<string, string> { [PanelCladdingKeyService.FrameConfigKey] = config }, 2, 1).Success,
-            "Combined configuration must still validate grid dimensions.");
-        string legacyJson = $"{{\"v\":1,\"delete\":\"{masks.SegmentMask}\",\"merge\":\"{masks.MergeMask}\",\"hide\":\"{masks.HideMask}\"}}";
-        Require(keys.DecodeTopology(new Dictionary<string, string> { [PanelCladdingKeyService.FrameConfigKey] = legacyJson }, 1, 1).Success,
-            "Former JSON configuration must still decode.");
-        foreach (string malformed in new[]
+        foreach (string unreadable in new[]
                  {
-                     "{\"v\":2}", "{\"v\":1}", legacyJson.Replace("\"v\":1", "\"v\":1,\"v\":1"),
+                     "not-json", legacyJson, "{\"v\":2}",
                      "1H 1V | split A0", "1H 1V | delete A0 | delete A1", "1H 1V | delete Q9", "1H 1V | merge A0–0"
                  })
         {
-            Require(!keys.DecodeTopology(new Dictionary<string, string> { [PanelCladdingKeyService.FrameConfigKey] = malformed }, 1, 1).Success,
-                "Invalid configuration schema was accepted.");
+            PanelFrameConfigurationRead fallbackRead = Required(keys.ReadTopology(
+                new Dictionary<string, string> { [PanelCladdingKeyService.FrameConfigBackupKey] = unreadable }, 1, 1),
+                "unreadable config");
+            Require(fallbackRead.Topology.MissingSegments.Count == 0 && fallbackRead.Topology.MergeRuns.Count == 0 &&
+                    fallbackRead.Warning.StartsWith(PanelCladdingKeyService.FrameConfigUnreadableCode, StringComparison.Ordinal),
+                $"Unreadable configuration '{unreadable}' did not fall back to the full lattice with a warning.");
         }
-        PanelCladdingLayout layout = BuildLayout(topology, sourceUserText: legacy);
+        PanelFrameConfigurationRead mismatch = Required(keys.ReadTopology(
+            new Dictionary<string, string> { [PanelCladdingKeyService.FrameConfigBackupKey] = config }, 2, 1), "grid mismatch");
+        Require(mismatch.Warning.StartsWith(PanelCladdingKeyService.FrameConfigUnreadableCode, StringComparison.Ordinal),
+            "A frame configuration for different track counts must fall back with a warning.");
+        PanelCladdingLayout layout = BuildLayout(topology, sourceUserText: deprecated);
         var repository = new CapturingLiveRepository(layout);
         var service = new PanelCladdingSaveService(repository, new PanelCladdingTypeSignatureService(keys));
         Required(service.Save(new PanelCladdingSaveRequest
@@ -287,16 +296,16 @@ internal static class Program
             FilePath = layout.DocumentPath, ObjectId = layout.ObjectId,
             ExpectedGeometryFingerprint = layout.GeometryFingerprint,
             HorizontalOffsets = layout.HorizontalOffsets, VerticalOffsets = layout.VerticalOffsets,
-            Topology = topology, FrameAssignments = Required(assignments.Decode(typePayload, 1, 1, topology), "legacy state"),
+            Topology = topology, FrameAssignments = Required(assignments.Decode(typePayload, 1, 1, topology), "edited state"),
             Scope = PanelCladdingSaveScope.Extrusions
-        }), "migrate legacy extrusion save");
+        }), "extrusion save beside deprecated keys");
         PanelAttributeCommitRequest commit = repository.LastCommit!;
-        Require(legacy.Keys.Where(PanelCladdingKeyService.IsRetiredFrameKey)
-                    .All(key => commit.UserTextDeletes.Contains(key, StringComparer.OrdinalIgnoreCase)) &&
+        Require(!commit.UserTextDeletes.Any(PanelCladdingKeyService.IsDeprecatedKey) &&
+                !commit.UserTextWrites.Keys.Any(PanelCladdingKeyService.IsDeprecatedKey) &&
                 commit.UserTextWrites[PanelCladdingKeyService.FrameConfigBackupKey] == config &&
                 commit.UserTextWrites[PanelCladdingKeyService.FrameAssignmentsKey] == typePayload,
-            "Extrusion save failed to migrate legacy data and delete retired attributes.");
-        Console.WriteLine("[OK] New frame keys round-trip; legacy/blank fallback, precedence, malformed/conflict rejection and save migration pass.");
+            "Extrusion save must write UD frame keys and leave deprecated keys untouched.");
+        Console.WriteLine("[OK] UD frame keys round-trip; deprecated keys are ignored, unreadable text falls back with a warning, conflicts fail and save leaves deprecated keys.");
     }
 
     private static void VerifySavePersistence(PanelCladdingLayout layout, PanelFrameAssignmentState state)
@@ -330,7 +339,7 @@ internal static class Program
         Require(commit.UserTextWrites.TryGetValue(PanelCladdingKeyService.FrameConfigBackupKey, out string? storedConfig) &&
                 storedConfig == saveResult.FrameConfig &&
                 keys.DecodeTopology(commit.UserTextWrites, 1, 1).Success &&
-                !commit.UserTextWrites.Keys.Any(PanelCladdingKeyService.IsRetiredFrameKey),
+                !commit.UserTextWrites.Keys.Any(PanelCladdingKeyService.IsDeprecatedKey),
             "Assigned extrusion save must persist config and type without retired keys.");
     }
 

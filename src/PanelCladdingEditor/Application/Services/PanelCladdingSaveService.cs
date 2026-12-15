@@ -247,19 +247,13 @@ public sealed class PanelCladdingSaveService
                  (saveExtrusions && (
                      _keys.IsOffsetKey(key) ||
                      PanelCladdingKeyService.IsTopologyKey(key) ||
-                     string.Equals(key, PanelCladdingKeyService.FrameAssignmentsKey, StringComparison.OrdinalIgnoreCase) ||
-                     PanelCladdingKeyService.IsRetiredFrameKey(key)))) &&
+                     string.Equals(key, PanelCladdingKeyService.FrameAssignmentsKey, StringComparison.OrdinalIgnoreCase)))) &&
                 !writes.ContainsKey(key))
             .ToArray();
         string[] userTextDeletes = obsoleteGridKeys
             .Concat(saveExtrusions ? layout.SourceUserText.Keys.Where(key =>
                 string.Equals(key, PanelCladdingKeyService.FrameConfigKey, StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(key, PanelCladdingKeyService.FrameAssignmentsKey, StringComparison.OrdinalIgnoreCase)) : [])
-            .Concat(layout.SourceUserText.Keys.Where(PanelCladdingKeyService.IsRetiredCladdingTypeKey))
-            .Concat([
-                PanelCladdingKeyService.SignatureKey,
-                PanelCladdingKeyService.LegacySignatureKey
-            ])
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
 

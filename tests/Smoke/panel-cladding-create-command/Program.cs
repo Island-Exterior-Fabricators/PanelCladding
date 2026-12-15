@@ -35,19 +35,19 @@ internal static class Program
     {
         var userText = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
-            [PanelCladdingKeyService.MergeMaskKey] = "stale-merge",
+            ["CW_2.10_MERGE_MASK"] = "stale-merge",
             [PanelCladdingKeyService.FrameConfigKey] = "stale-config",
             [PanelCladdingKeyService.FrameAssignmentsKey] = "stale-type",
-            [PanelCladdingKeyService.LegacyFrameAssignmentsKey] = "stale-assignments",
-            [PanelCladdingKeyService.LegacyFrameTypologyKey] = "stale-typology",
+            ["CW_2.09_FRAME_ASSIGNMENTS"] = "stale-assignments",
+            ["CW_1.5D_FRAME TYPOLOGY"] = "stale-typology",
             ["CW_2.03_OFFSET_H0"] = "10",
             ["CW_2.04_OFFSET_V0"] = "25",
             ["CW_4.00_CLADDING_0A"] = "GL01",
             ["CW_9.99_OFFSET_CUSTOM"] = "reset",
-            [PanelCladdingKeyService.TypeCodeKey] = "WT01-P-2X2-ABCDEF12",
-            [PanelCladdingKeyService.LegacyTypeCodeKey] = "LEGACY",
-            [PanelCladdingKeyService.SignatureKey] = "v1:sha256:configured",
-            [PanelCladdingKeyService.LegacySignatureKey] = "legacy-signature",
+            ["CW_2.14_CLADDING_TYPE"] = "WT01-P-2X2-ABCDEF12",
+            ["CW_4.00_CLADDING_TYPE"] = "LEGACY",
+            ["Signature"] = "v1:sha256:configured",
+            ["CW_4.00_CLADDING_SIGNATURE"] = "legacy-signature",
             ["CW_1.01_PID"] = "PANEL-01",
             ["CW_1.05_LOT"] = "R2",
             ["CW_1.07_WALL_TYPE"] = "WT01",
@@ -85,10 +85,10 @@ internal static class Program
             ["CW_2.04_OFFSET_V0"] = "40"
         };
         Require(panel.UserTextWrites.Count == expectedWrites.Count, "Grid write count is incorrect.");
-        Require(new[] { PanelCladdingKeyService.FrameAssignmentsKey, PanelCladdingKeyService.LegacyFrameAssignmentsKey,
-                    PanelCladdingKeyService.LegacyFrameTypologyKey }
-                .All(key => panel.UserTextDeletes.Contains(key, StringComparer.OrdinalIgnoreCase)),
-            "PCcreate must clear previous assignments and retired typology when resetting the grid.");
+        Require(panel.UserTextDeletes.Contains(PanelCladdingKeyService.FrameAssignmentsKey, StringComparer.OrdinalIgnoreCase),
+            "PCcreate must clear previous assignments when resetting the grid.");
+        Require(!panel.UserTextDeletes.Any(PanelCladdingKeyService.IsDeprecatedKey),
+            "PCcreate must leave deprecated keys exactly as they are.");
         foreach ((string key, string value) in expectedWrites)
         {
             Require(panel.UserTextWrites.TryGetValue(key, out string? actual) && actual == value,
@@ -98,9 +98,7 @@ internal static class Program
         foreach (string deleted in new[]
         {
             "CW_2.03_OFFSET_H0", "CW_2.04_OFFSET_V0",
-            "CW_9.99_OFFSET_CUSTOM", PanelCladdingKeyService.TypeCodeKey,
-            PanelCladdingKeyService.LegacyTypeCodeKey, PanelCladdingKeyService.SignatureKey,
-            PanelCladdingKeyService.LegacySignatureKey, PanelCladdingKeyService.MergeMaskKey
+            "CW_9.99_OFFSET_CUSTOM"
         })
         {
             Require(panel.UserTextDeletes.Contains(deleted, StringComparer.OrdinalIgnoreCase),
@@ -109,7 +107,8 @@ internal static class Program
         foreach (string preserved in new[]
         {
             "CW_1.01_PID", "CW_1.05_LOT", "CW_1.07_WALL_TYPE", "CW_1.02_CID", "Custom",
-            "CW_4.00_CLADDING_0A"
+            "CW_4.00_CLADDING_0A", "CW_2.14_CLADDING_TYPE", "CW_4.00_CLADDING_TYPE", "Signature",
+            "CW_4.00_CLADDING_SIGNATURE", "CW_2.10_MERGE_MASK", "CW_2.09_FRAME_ASSIGNMENTS", "CW_1.5D_FRAME TYPOLOGY"
         })
         {
             Require(!panel.UserTextDeletes.Contains(preserved, StringComparer.OrdinalIgnoreCase),

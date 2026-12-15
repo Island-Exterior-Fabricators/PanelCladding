@@ -24,7 +24,7 @@ internal static class Program
     private static void VerifyReportedTwoByFourParentGraph()
     {
         var keys = new PanelCladdingKeyService();
-        PanelCladdingTopologyPayloads sourceMasks = Masks(
+        string sourceMasks = Masks(
             keys,
             new PanelCladdingTopologyState());
         var source = new Dictionary<string, string>(
@@ -42,8 +42,8 @@ internal static class Program
             GridText(Masks(keys, new PanelCladdingTopologyState()), "10", "20", "30", "60"),
             StringComparer.OrdinalIgnoreCase)
         {
-            [PanelCladdingKeyService.TypeCodeKey] = "TARGET-TYPE",
-            [PanelCladdingKeyService.SignatureKey] = "target-signature",
+            ["CW_2.14_CLADDING_TYPE"] = "TARGET-TYPE",
+            ["Signature"] = "target-signature",
             ["CustomNote"] = "preserve"
         };
 
@@ -68,18 +68,17 @@ internal static class Program
         IReadOnlyDictionary<string, string> applied =
             PanelCladdingMatchPlanningService.ApplyUserTextPlan(target, plan);
         Require(applied[PanelCladdingKeyService.GetVerticalOffsetKey(0)] == "60" &&
-                applied[PanelCladdingKeyService.SegmentMaskKey] == target[PanelCladdingKeyService.SegmentMaskKey] &&
-                applied[PanelCladdingKeyService.MergeMaskKey] == target[PanelCladdingKeyService.MergeMaskKey] &&
-                applied[PanelCladdingKeyService.TypeCodeKey] == "TARGET-TYPE" &&
-                !applied.ContainsKey(PanelCladdingKeyService.SignatureKey) &&
+                applied[PanelCladdingKeyService.FrameConfigBackupKey] == target[PanelCladdingKeyService.FrameConfigBackupKey] &&
+                applied["CW_2.14_CLADDING_TYPE"] == "TARGET-TYPE" &&
+                applied.ContainsKey("Signature") &&
                 applied["CustomNote"] == "preserve",
-            "PCmatchSrf changed target-owned non-cell attributes or retained Signature.");
+            "PCmatchSrf changed target-owned non-cell attributes or removed Signature.");
     }
 
     private static void VerifyExplicitParentSurvivesTopologyCollapse()
     {
         var keys = new PanelCladdingKeyService();
-        PanelCladdingTopologyPayloads masks = Masks(keys, new PanelCladdingTopologyState
+        string masks = Masks(keys, new PanelCladdingTopologyState
         {
             MissingSegments = new[]
             {
@@ -109,7 +108,7 @@ internal static class Program
     }
 
     private static IReadOnlyDictionary<string, string> GridText(
-        PanelCladdingTopologyPayloads masks,
+        string masks,
         string h0 = "40",
         string h1 = "80",
         string h2 = "120",
@@ -120,14 +119,13 @@ internal static class Program
             [PanelCladdingKeyService.GetHorizontalOffsetKey(1)] = h1,
             [PanelCladdingKeyService.GetHorizontalOffsetKey(2)] = h2,
             [PanelCladdingKeyService.GetVerticalOffsetKey(0)] = v0,
-            [PanelCladdingKeyService.SegmentMaskKey] = masks.SegmentMask,
-            [PanelCladdingKeyService.MergeMaskKey] = masks.MergeMask
+            [PanelCladdingKeyService.FrameConfigBackupKey] = masks
         };
 
-    private static PanelCladdingTopologyPayloads Masks(
+    private static string Masks(
         PanelCladdingKeyService keys,
         PanelCladdingTopologyState topology) =>
-        Required(keys.EncodeTopology(topology, horizontalTrackCount: 3, verticalTrackCount: 1));
+        Required(keys.EncodeFrameConfiguration(topology, horizontalTrackCount: 3, verticalTrackCount: 1));
 
     private static PanelCladdingMatchPanelSnapshot Snapshot(
         Guid objectId,

@@ -24,14 +24,14 @@ internal static class Program
             {
                 ["CW_4.00_CLADDING_0A"] = "GL01",
                 ["cw_12.34_cladding_27zz"] = string.Empty,
-                [PanelCladdingKeyService.TypeCodeKey] = "WT01-P-2X1-ABCDEF12",
-                [PanelCladdingKeyService.SignatureKey] = "v1:sha256:configured",
-                [PanelCladdingKeyService.LegacyTypeCodeKey] = "LEGACY",
-                [PanelCladdingKeyService.LegacySignatureKey] = "legacy-signature",
+                ["CW_2.14_CLADDING_TYPE"] = "WT01-P-2X1-ABCDEF12",
+                ["Signature"] = "v1:sha256:configured",
+                ["CW_4.00_CLADDING_TYPE"] = "LEGACY",
+                ["CW_4.00_CLADDING_SIGNATURE"] = "legacy-signature",
                 [PanelCladdingKeyService.FrameConfigKey] = "config",
                 [PanelCladdingKeyService.FrameAssignmentsKey] = "assignments",
-                [PanelCladdingKeyService.LegacyFrameAssignmentsKey] = "old-assignments",
-                [PanelCladdingKeyService.LegacyFrameTypologyKey] = "old-typology",
+                ["CW_2.09_FRAME_ASSIGNMENTS"] = "old-assignments",
+                ["CW_1.5D_FRAME TYPOLOGY"] = "old-typology",
                 ["CW_2.03_OFFSET_H0"] = "40",
                 ["CW_2.04_OFFSET_V0"] = "30",
                 ["CW_9.99_OFFSET_CUSTOM"] = "preserve",
@@ -64,14 +64,14 @@ internal static class Program
         {
             "CW_4.00_CLADDING_0A",
             "cw_12.34_cladding_27zz",
-            PanelCladdingKeyService.TypeCodeKey,
-            PanelCladdingKeyService.SignatureKey,
-            PanelCladdingKeyService.LegacyTypeCodeKey,
-            PanelCladdingKeyService.LegacySignatureKey,
+            "CW_2.14_CLADDING_TYPE",
+            "Signature",
+            "CW_4.00_CLADDING_TYPE",
+            "CW_4.00_CLADDING_SIGNATURE",
             PanelCladdingKeyService.FrameConfigKey,
             PanelCladdingKeyService.FrameAssignmentsKey,
-            PanelCladdingKeyService.LegacyFrameAssignmentsKey,
-            PanelCladdingKeyService.LegacyFrameTypologyKey
+            "CW_2.09_FRAME_ASSIGNMENTS",
+            "CW_1.5D_FRAME TYPOLOGY"
         })
         {
             Require(plan.Panels[0].UserTextDeletes.Contains(expected, StringComparer.OrdinalIgnoreCase),
@@ -104,9 +104,9 @@ internal static class Program
         foreach (string clearable in new[]
         {
             "CW_4.00_CLADDING_0A", "cw_12.34_cladding_27zz",
-            PanelCladdingKeyService.TypeCodeKey, PanelCladdingKeyService.SignatureKey,
+            "CW_2.14_CLADDING_TYPE", "Signature",
             "cw_2.13_cladding_type", "CW_1.10_CLADDING_TYPE",
-            PanelCladdingKeyService.LegacyTypeCodeKey, PanelCladdingKeyService.LegacySignatureKey
+            "CW_4.00_CLADDING_TYPE", "CW_4.00_CLADDING_SIGNATURE"
         })
         {
             Require(keys.IsClearableCladdingAssignmentKey(clearable),

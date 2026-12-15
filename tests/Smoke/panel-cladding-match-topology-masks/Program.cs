@@ -25,11 +25,11 @@ internal static class Program
                 new PanelCladdingMergeRun(PanelCladdingTopologyAxis.Vertical, 1, 0, 1)
             }
         };
-        PanelCladdingTopologyPayloads sourceMasks = Required(
-            keys.EncodeTopology(sourceTopology, 1, 2),
+        string sourceMasks = Required(
+            keys.EncodeFrameConfiguration(sourceTopology, 1, 2),
             "Encode source masks");
-        PanelCladdingTopologyPayloads staleTargetMasks = Required(
-            keys.EncodeTopology(new PanelCladdingTopologyState(), 1, 2),
+        string staleTargetMasks = Required(
+            keys.EncodeFrameConfiguration(new PanelCladdingTopologyState(), 1, 2),
             "Encode stale target masks");
 
         PanelCladdingMatchPanelSnapshot source = Snapshot(SourceId, SourceUserText(sourceMasks));
@@ -40,8 +40,7 @@ internal static class Program
                 [PanelCladdingKeyService.GetHorizontalOffsetKey(0)] = "25",
                 [PanelCladdingKeyService.GetVerticalOffsetKey(0)] = "20",
                 [PanelCladdingKeyService.GetVerticalOffsetKey(1)] = "65",
-                [PanelCladdingKeyService.SegmentMaskKey] = staleTargetMasks.SegmentMask,
-                [PanelCladdingKeyService.MergeMaskKey] = staleTargetMasks.MergeMask,
+                [PanelCladdingKeyService.FrameConfigBackupKey] = staleTargetMasks,
                 ["CW_1.01_PID"] = "TARGET",
                 ["CustomNote"] = "preserve"
             });
@@ -50,12 +49,10 @@ internal static class Program
             planner.CreatePlan(source, new[] { target }),
             "Create topology-mask match plan");
         PanelCladdingMatchTargetPlan targetPlan = plan.Targets.Single();
-        Require(!targetPlan.UserTextWrites.ContainsKey(PanelCladdingKeyService.SegmentMaskKey) &&
-                !targetPlan.UserTextWrites.ContainsKey(PanelCladdingKeyService.MergeMaskKey),
-            "PCmatchSrf must not copy source topology masks.");
-        Require(!targetPlan.UserTextDeletes.Contains(PanelCladdingKeyService.SegmentMaskKey, StringComparer.OrdinalIgnoreCase) &&
-                !targetPlan.UserTextDeletes.Contains(PanelCladdingKeyService.MergeMaskKey, StringComparer.OrdinalIgnoreCase),
-            "PCmatchSrf must not delete target topology masks.");
+        Require(!targetPlan.UserTextWrites.Keys.Any(PanelCladdingKeyService.IsTopologyKey),
+            "PCmatchSrf must not copy the source frame configuration.");
+        Require(!targetPlan.UserTextDeletes.Any(PanelCladdingKeyService.IsTopologyKey),
+            "PCmatchSrf must not delete the target frame configuration.");
         Require(!targetPlan.UserTextDeletes.Any(IsOffsetKey) &&
                 !targetPlan.UserTextWrites.Keys.Any(IsOffsetKey),
             "PCMatch must preserve target H/V offsets.");
@@ -71,17 +68,16 @@ internal static class Program
             "Decode preserved target masks");
         Require(decoded.MissingSegments.Count == 0 && decoded.MergeRuns.Count == 0,
             "PCmatchSrf changed the target extrusion topology.");
-        Console.WriteLine("[OK] PCmatchSrf ignores source masks and preserves target masks and H/V offsets.");
+        Console.WriteLine("[OK] PCmatchSrf ignores the source frame configuration and preserves the target one and H/V offsets.");
 
         var legacySourceText = new Dictionary<string, string>(SourceUserText(sourceMasks), StringComparer.OrdinalIgnoreCase);
-        legacySourceText.Remove(PanelCladdingKeyService.SegmentMaskKey);
-        legacySourceText.Remove(PanelCladdingKeyService.MergeMaskKey);
+        legacySourceText.Remove(PanelCladdingKeyService.FrameConfigBackupKey);
         PanelCladdingMatchPlan legacyPlan = Required(
             planner.CreatePlan(Snapshot(SourceId, legacySourceText), new[] { Snapshot(TargetId, TargetGrid()) }),
             "Create legacy-source match plan");
         Require(!legacyPlan.Targets.Single().UserTextWrites.Keys.Any(PanelCladdingKeyService.IsTopologyKey),
-            "A source without stored masks must not invent topology writes.");
-        Console.WriteLine("[OK] sources without masks remain valid and emit no topology writes.");
+            "A source without a stored frame configuration must not invent topology writes.");
+        Console.WriteLine("[OK] sources without a frame configuration remain valid and emit no topology writes.");
 
         OperationResponse<PanelCladdingMatchPlan> mismatch = planner.CreatePlan(
             source,
@@ -98,17 +94,16 @@ internal static class Program
         Console.WriteLine("[OK] mask transfer remains fail-closed for different grid dimensions.");
     }
 
-    private static IReadOnlyDictionary<string, string> SourceUserText(PanelCladdingTopologyPayloads masks)
+    private static IReadOnlyDictionary<string, string> SourceUserText(string masks)
     {
         var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             [PanelCladdingKeyService.GetHorizontalOffsetKey(0)] = "40",
             [PanelCladdingKeyService.GetVerticalOffsetKey(0)] = "30",
             [PanelCladdingKeyService.GetVerticalOffsetKey(1)] = "70",
-            [PanelCladdingKeyService.TypeCodeKey] = "WT01-3X2-MASKTEST",
-            [PanelCladdingKeyService.SignatureKey] = "v4:sha256:masktest",
-            [PanelCladdingKeyService.SegmentMaskKey] = masks.SegmentMask,
-            [PanelCladdingKeyService.MergeMaskKey] = masks.MergeMask
+            ["CW_2.14_CLADDING_TYPE"] = "WT01-3X2-MASKTEST",
+            ["Signature"] = "v4:sha256:masktest",
+            [PanelCladdingKeyService.FrameConfigBackupKey] = masks
         };
         for (int column = 0; column < 3; column++)
         {
