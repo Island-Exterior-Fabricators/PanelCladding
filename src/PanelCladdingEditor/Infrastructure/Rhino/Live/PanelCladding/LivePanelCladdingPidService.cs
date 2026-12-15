@@ -178,7 +178,7 @@ public sealed class LivePanelCladdingPidService : ILivePanelCladdingPidService
     {
         string layer = LayerPath(document, attributes);
         return PanelCladdingSpawnPlanningService.IsManagedSurfaceLayerPath(layer) ||
-            PanelCladdingSpawnPlanningService.IsManagedExtrusionLayerPath(layer, Project(document));
+            PanelCladdingSpawnPlanningService.IsManagedExtrusionLayerPath(layer);
     }
 
     private static string ReadIdentity(ObjectAttributes attributes, string key) =>

@@ -314,8 +314,7 @@ public sealed class LivePanelCladdingUpdateService : ILivePanelCladdingUpdateSer
             {
                 Brep when PanelCladdingSpawnPlanningService.IsManagedSurfaceLayerPath(layerPath) =>
                     PanelCladdingDependencyKind.Surface,
-                Curve when PanelCladdingSpawnPlanningService.IsManagedExtrusionLayerPath(layerPath,
-                        PanelCladdingProjectService.CodeFromDocumentPath(document.Path)) =>
+                Curve when PanelCladdingSpawnPlanningService.IsManagedExtrusionLayerPath(layerPath) =>
                     PanelCladdingDependencyKind.Curve,
                 _ => null
             };

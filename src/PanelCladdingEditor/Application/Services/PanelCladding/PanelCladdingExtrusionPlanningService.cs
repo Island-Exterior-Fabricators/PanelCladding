@@ -8,7 +8,8 @@ public sealed class PanelCladdingExtrusionPlanningService
 {
     public const string ProjectRootLayerSuffix = "-IEF-Wireframe";
     public const string PanelSurfaceLayerName = "Surfaces - PNL";
-    public const string CurveLayerName = "Curves - PNL";
+    public const string LegacyCurveLayerName = "Curves - PNL";
+    public const string CurveRootLayer = "Reference::Curves - STEP";
     public const string PanelTypeLayerPrefix = "Surfaces - ";
     public const string CurveTypeLayerPrefix = "Curves - ";
     public const string PanelSurfaceLayerPattern = "<PROJECT>" + ProjectRootLayerSuffix + "::" + PanelSurfaceLayerName;
@@ -230,11 +231,16 @@ public sealed class PanelCladdingExtrusionPlanningService
         IsProjectBranch(SplitLayerPath(layerPath), PanelSurfaceLayerName, projectCode) &&
         !IsExcludedLayerPath(layerPath);
 
-    public static bool IsCurveLayerPath(string layerPath) => IsCurveLayerPath(layerPath, null);
+    public static bool IsCurveLayerPath(string layerPath)
+    {
+        string normalized = (layerPath ?? string.Empty).Trim();
+        return (string.Equals(normalized, CurveRootLayer, StringComparison.OrdinalIgnoreCase) ||
+                normalized.StartsWith(CurveRootLayer + "::", StringComparison.OrdinalIgnoreCase)) &&
+            !IsExcludedLayerPath(normalized);
+    }
 
-    public static bool IsCurveLayerPath(string layerPath, string? projectCode) =>
-        IsProjectBranch(SplitLayerPath(layerPath), CurveLayerName, projectCode) &&
-        !IsExcludedLayerPath(layerPath);
+    public static bool IsLegacyCurveLayerPath(string layerPath, string? projectCode) =>
+        IsProjectBranch(SplitLayerPath(layerPath), LegacyCurveLayerName, projectCode);
 
     public static OperationResponse<string> ResolveCurveLayerPath(string sourcePanelLayerPath, string? projectCode = null)
     {
@@ -265,7 +271,7 @@ public sealed class PanelCladdingExtrusionPlanningService
                 : segment);
         return OperationResponse<string>.Ok(string.Join(
             "::",
-            new[] { segments[0], CurveLayerName }.Concat(curveTypeSegments)));
+            new[] { CurveRootLayer }.Concat(curveTypeSegments)));
     }
 
     private static bool IsProjectBranch(string[] segments, string branchLayerName, string? projectCode) =>

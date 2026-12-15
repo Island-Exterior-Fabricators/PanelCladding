@@ -45,10 +45,11 @@ This is the short version.
   | Objects | Layer |
   | --- | --- |
   | Source panels (you draw) | `<CODE>-IEF-Wireframe::Surfaces - PNL::Surfaces - <type>` |
-  | Extrusion curves (baked) | `<CODE>-IEF-Wireframe::Curves - PNL::Curves - <type>` |
+  | Extrusion curves (baked) | `Reference::Curves - STEP::Curves - <type>` |
   | Cladding surfaces (baked) | `Reference::Surfaces - STEP::Surfaces - <prefix>::<material>` |
 
   Baked layers are created for you.
+  The plug-in no longer writes to `<CODE>-IEF-Wireframe::Curves - PNL`; curves baked there by 1.4.7 or older stay as they are and are no longer updated, and `PCreport` lists them.
   Layers named `Not in Scope` or `By Others` are skipped.
 - With naming convention sync on in `PCauto`, keep `<CODE> - Naming Convention.xlsx` next to the model, and close it in Excel while you work.
 

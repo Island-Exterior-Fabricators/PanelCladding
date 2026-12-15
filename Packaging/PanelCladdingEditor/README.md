@@ -45,7 +45,7 @@ Nothing is baked: the written panels are left selected for `PCbake`.
 Issues are Error (a command fails or produces wrong output), Warning (non-compliant, tolerated or corrected on the next write) or Info.
 It checks:
 
-- Layers: project root, retired trees, panels on `Surfaces - PNL` without a type layer, names close to the standard, STEP family against material, curve type layers without a panel type layer, and `Not in Scope` / `By Others` layers (listed, not checked).
+- Layers: project root, retired trees, panels on `Surfaces - PNL` without a type layer, names close to the standard, STEP family against material, `Curves - STEP` type layers without a panel type layer, `Not in Scope` / `By Others` layers (listed, not checked), and plug-in curves still in `Curves - PNL` (Info, one row per layer).
 - Panels: keys repeated in another case, duplicate CIDs, unreadable cladding/frame data, PID format, CID and name against PID and role, unit type and role, old payloads in `CW_1.09_FRAME_TYPE`, missing setup keys (Info), deprecated keys to remove with `PCclear` (Info), role case, `UD_PLANE`, and a missing or unreadable `UD_FRAME_CONFIG` (Warning, the panel is read as the full H/V lattice).
 - Cladding surfaces and curves: missing or untracked owner panel, duplicate CIDs, `Cladding` against the layer, curves off their panel's curve layer, and panels with materials but no surfaces.
 
@@ -180,16 +180,21 @@ Since 1.0.98, the plug-in follows the project layer standard.
 | Objects | Layer |
 | --- | --- |
 | Source panels | `<PROJECT>-IEF-Wireframe::Surfaces - PNL::Surfaces - <type>` |
-| Extrusion curves | `<PROJECT>-IEF-Wireframe::Curves - PNL::Curves - <type>` |
+| Extrusion curves | `Reference::Curves - STEP::Curves - <type>` |
 | Cladding surfaces | `Reference::Surfaces - STEP::Surfaces - <prefix>::<material>` |
 
-A panel on `Surfaces - WT_01` gets its curves on `Curves - WT_01` under the same project root.
+A panel on `Surfaces - WT_01` gets its curves on `Reference::Curves - STEP::Curves - WT_01`; nested type layers keep their path, so `Surfaces - PNL::Tower A::Surfaces - WT_09` maps to `Curves - STEP::Tower A::Curves - WT_09`.
+Curves of panels from different wireframes can share a layer, because ownership is by PID and CID.
 The cladding family layer is the material code's leading letters, so `GLS-001` goes to `Surfaces - GLS::GLS-001` and `MPL-002` to `Surfaces - MPL::MPL-002`.
 Missing layers are created by `PCbake`.
-Only these two output trees are treated as managed dependencies; copies elsewhere (for example the wireframe `Surfaces - GLS` glass) are not discovered, updated or deleted by bake or sync.
+Only the two `Reference` output trees are treated as managed dependencies; copies elsewhere (for example the wireframe `Surfaces - GLS` glass) are not discovered, updated or deleted by bake or sync.
 The former `01_CW Panels`, `02_CW Extrusions`, `04_STEP Surfaces` and `03_Material Surfaces (STEP)` trees are no longer recognized; re-layer older documents first.
 
-Since 1.3.0, layers whose name contains `Not in Scope` or `By Others` (any case; spaces, `-` and `_` ignored), at any depth under `Surfaces - PNL` or `Curves - PNL`, are not tracked: PCpid does not number their panels, the naming sync skips them, `PCbake` does not create curves for them or treat curves there as managed, and `PCreport` leaves them out.
+Since 1.3.0, layers whose name contains `Not in Scope` or `By Others` (any case; spaces, `-` and `_` ignored), at any depth under `Surfaces - PNL` or `Curves - STEP`, are not tracked: PCpid does not number their panels, the naming sync skips them, `PCbake` does not create curves for them or treat curves there as managed, and `PCreport` leaves them out.
+
+Up to 1.4.7, `PCbake` wrote curves to `<PROJECT>-IEF-Wireframe::Curves - PNL::Curves - <type>`.
+The plug-in no longer creates, replaces, moves or deletes anything under `Curves - PNL`: curves already there stay exactly as they are and are no longer updated, the next `PCbake` with `Scope=Curves` or `All` creates the managed curves in `Reference::Curves - STEP`, and `PCsyncSrf` and `PCsyncCrv` read curves only from there.
+`PCreport` lists plug-in curves left in `Curves - PNL` (rule L08) so they can be deleted by hand.
 Since 1.4.0 the auto attributes (sizes, area, weight, `UD_PLANE`) are kept current on those panels again.
 
 Since 1.0.96, `PCmatchCrv` copies extrusion assignments together with the frame configuration (deleted, merged and hidden segments).
@@ -197,7 +202,7 @@ Select target panel Breps, then the source; horizontal/vertical grid counts must
 Profiles, quantities, formulas, parent links and length modifiers are replaced by the source assignments, while target dimensions, offsets and cladding remain intact.
 Configuration is stored in `UD_FRAME_CONFIG` (with its `CW_1.08_FRAME_CONFIG` code when naming convention sync is on), and profile assignments in `UD_FRAME_ASSIGNMENTS`.
 An unassigned source clears target assignments.
-Run `PCbake` with `Scope=Curves` to generate curves for panels that have none; existing curves are kept, so delete them first to bake curves from the matched settings.
+Run `PCbake` with `Scope=Curves` to rebuild the panels' curves in `Reference::Curves - STEP` from the matched settings.
 
 Since 1.0.95, Extrusion Setup includes Clear all beside Cancel.
 After a Yes/No confirmation it clears configured and unconfigured profiles, editor values and the schedule PDF path.

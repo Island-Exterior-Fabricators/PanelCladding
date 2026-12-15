@@ -48,7 +48,7 @@ internal static class Program
             "FRM-0", "FRM-1", "FRM-2", "FRM-3", "INT-0A–B", "INT-0C", "INT-A0", "INT-B"
         }.OrderBy(code => code)), "Curve codes did not reflect deleted/merged topology.");
         Require(curves.All(curve => curve.LayerPath ==
-                "ABC-IEF-Wireframe::Curves - PNL::Curves - WT-04"),
+                "Reference::Curves - STEP::Curves - WT-04"),
             "A curve was planned on the wrong layer.");
         Require(curves.All(curve => curve.Cid == $"CID-ABC-N2-06-04_{curve.Code}" &&
             curve.UserTextWrites["CRV"] == curve.Code &&
@@ -144,7 +144,7 @@ internal static class Program
                     UsesObjectColor = true,
                     ObjectColor = new PanelColorRgb(1, 2, 3),
                     DesiredObjectColor = new PanelColorRgb(0, 0, 255),
-                    LayerPath = "ABC-IEF-Wireframe::Curves - PNL::Curves - WT-04"
+                    LayerPath = "Reference::Curves - STEP::Curves - WT-04"
                 }
             ]
         };
