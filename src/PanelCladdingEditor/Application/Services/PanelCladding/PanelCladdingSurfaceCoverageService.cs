@@ -6,35 +6,6 @@ namespace PanelCladdingEditor.Application.Services.PanelCladding;
 public sealed class PanelCladdingSurfaceCoverageService
 {
     public const string UserTextKey = "Merge_Mark";
-    public const string LegacyUserTextKey = "CW_1.03_CLADDING_CELLS";
-
-    public OperationResponse<string> ResolveStoredValue(
-        string? canonicalValue,
-        string? legacyValue)
-    {
-        bool hasCanonical = !string.IsNullOrWhiteSpace(canonicalValue);
-        bool hasLegacy = !string.IsNullOrWhiteSpace(legacyValue);
-        if (!hasCanonical)
-        {
-            return OperationResponse<string>.Ok(hasLegacy ? legacyValue! : string.Empty);
-        }
-        if (!hasLegacy)
-        {
-            return OperationResponse<string>.Ok(canonicalValue!);
-        }
-
-        OperationResponse<IReadOnlyList<string>> canonical = Decode(canonicalValue);
-        OperationResponse<IReadOnlyList<string>> legacy = Decode(legacyValue);
-        if (!canonical.Success || canonical.Data is null ||
-            !legacy.Success || legacy.Data is null ||
-            !canonical.Data.SequenceEqual(legacy.Data, StringComparer.OrdinalIgnoreCase))
-        {
-            return OperationResponse<string>.Fail(
-                $"PANEL_CLADDING_SURFACE_COVERAGE_KEY_CONFLICT: " +
-                $"{UserTextKey} and {LegacyUserTextKey} differ.");
-        }
-        return OperationResponse<string>.Ok(canonicalValue!);
-    }
 
     public OperationResponse<string> Encode(
         string ownerCellLabel,

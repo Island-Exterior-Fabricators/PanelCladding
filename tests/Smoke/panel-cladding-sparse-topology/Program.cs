@@ -16,10 +16,10 @@ internal static class Program
         VerifyCurveTemplateEligibility(keys);
         VerifySurfaceSyncAndSignatureContracts();
 
-        Console.WriteLine("[OK] default topology persists no 2.10-2.12 mask attributes.");
-        Console.WriteLine("[OK] missing, merge, and hide states persist independently.");
-        Console.WriteLine("[OK] hide-only save migrates separate masks into combined frame configuration.");
-        Console.WriteLine("[OK] absent topology masks parse, match, and spawn as defaults.");
+        Console.WriteLine("[OK] every topology state persists only as UD_FRAME_CONFIG text; mask keys are never read.");
+        Console.WriteLine("[OK] missing, merge, and hide states persist independently in the text.");
+        Console.WriteLine("[OK] hide-only save writes UD_FRAME_CONFIG and leaves deprecated mask keys untouched.");
+        Console.WriteLine("[OK] deprecated mask keys parse, match, and spawn as absent.");
         Console.WriteLine("[OK] PCcrvTemplate skips configured merge codes and no-ops when no merge is possible.");
         Console.WriteLine("[OK] surface sync uses combined configuration while signatures retain canonical mask contents.");
         return 0;
@@ -28,9 +28,10 @@ internal static class Program
     private static void VerifyIndependentSparseMasks(PanelCladdingKeyService keys)
     {
         IReadOnlyDictionary<string, string> defaults = Required(
-            keys.EncodeNonDefaultTopology(new PanelCladdingTopologyState(), 1, 1),
-            "Encode sparse defaults");
-        Require(defaults.Count == 0, "Default topology emitted one or more mask attributes.");
+            keys.EncodeFrameConfigurationUserText(new PanelCladdingTopologyState(), 1, 1),
+            "Encode defaults");
+        Require(defaults.Count == 1 && defaults[PanelCladdingKeyService.FrameConfigBackupKey] == "1H 1V",
+            "Default topology must persist as the plain UD_FRAME_CONFIG text.");
 
         var missing = new PanelCladdingTopologyState
         {
@@ -53,9 +54,9 @@ internal static class Program
                 new PanelCladdingSegmentCoordinate(PanelCladdingTopologyAxis.Vertical, 0, 1)
             ]
         };
-        RequireOnly(keys, missing, PanelCladdingKeyService.SegmentMaskKey);
-        RequireOnly(keys, merged, PanelCladdingKeyService.MergeMaskKey);
-        RequireOnly(keys, hidden, PanelCladdingKeyService.HideMaskKey);
+        RequireOnly(keys, missing, "delete A0");
+        RequireOnly(keys, merged, "merge A0–1");
+        RequireOnly(keys, hidden, "hide 0B");
 
         OperationResponse<PanelCladdingTopologyState> decoded = keys.DecodeTopology(
             new Dictionary<string, string>(), 1, 1);
@@ -65,24 +66,23 @@ internal static class Program
                 decoded.Data.HiddenSegments.Count == 0,
             "Absent topology attributes did not decode to defaults.");
 
-        PanelCladdingTopologyPayloads explicitDefaults = Required(
-            keys.EncodeTopology(new PanelCladdingTopologyState(), 1, 1),
-            "Encode full defaults");
+        PanelCladdingTopologyPayloads payloads = Required(
+            keys.EncodeTopology(merged, 1, 1),
+            "Encode merged payloads");
         var oldStorage = new Dictionary<string, string>
         {
-            [PanelCladdingKeyService.SegmentMaskKey] = explicitDefaults.SegmentMask,
-            [PanelCladdingKeyService.MergeMaskKey] = explicitDefaults.MergeMask,
-            [PanelCladdingKeyService.HideMaskKey] = explicitDefaults.HideMask
+            ["CW_2.12_DELETE_MASK"] = payloads.SegmentMask,
+            ["CW_2.10_MERGE_MASK"] = payloads.MergeMask,
+            ["CW_2.11_HIDE_MASK"] = payloads.HideMask
         };
+        OperationResponse<PanelCladdingTopologyState> ignored = keys.DecodeTopology(oldStorage, 1, 1);
+        Require(ignored.Success && ignored.Data is not null && ignored.Data.MergeRuns.Count == 0,
+            "Deprecated mask keys must not be read.");
         Require(PanelCladdingKeyService.TopologyPersistenceMatches(
-                new Dictionary<string, string>(), defaults),
-            "Absent default storage was not recognized as canonical sparse persistence.");
+                new Dictionary<string, string>(oldStorage) { [PanelCladdingKeyService.FrameConfigBackupKey] = "1H 1V" }, defaults),
+            "Deprecated mask keys must not make the stored configuration look stale.");
         Require(!PanelCladdingKeyService.TopologyPersistenceMatches(oldStorage, defaults),
-            "Explicit default payloads were not identified for cleanup.");
-        Require(!PanelCladdingKeyService.TopologyPersistenceMatches(
-                new Dictionary<string, string> { [PanelCladdingKeyService.MergeMaskKey] = " " },
-                defaults),
-            "A blank topology attribute was treated as absent instead of cleanup work.");
+            "A panel without UD_FRAME_CONFIG must be rewritten.");
     }
 
     private static void VerifyHideOnlySave(PanelCladdingKeyService keys)
@@ -92,9 +92,9 @@ internal static class Program
             "Encode stale full defaults");
         PanelCladdingLayout layout = BuildLayout(keys, new Dictionary<string, string>
         {
-            [PanelCladdingKeyService.SegmentMaskKey] = fullDefaults.SegmentMask,
-            [PanelCladdingKeyService.MergeMaskKey] = fullDefaults.MergeMask,
-            [PanelCladdingKeyService.HideMaskKey] = fullDefaults.HideMask
+            ["CW_2.12_DELETE_MASK"] = fullDefaults.SegmentMask,
+            ["CW_2.10_MERGE_MASK"] = fullDefaults.MergeMask,
+            ["CW_2.11_HIDE_MASK"] = fullDefaults.HideMask
         });
         var repository = new CapturingRepository(layout);
         var service = new PanelCladdingSaveService(
@@ -130,13 +130,8 @@ internal static class Program
             .ToArray();
         Require(topologyWrites.SequenceEqual([PanelCladdingKeyService.FrameConfigBackupKey]),
             $"Hide-only save wrote unexpected topology keys: {string.Join(", ", topologyWrites)}");
-        Require(commit.UserTextDeletes.Contains(
-                    PanelCladdingKeyService.SegmentMaskKey,
-                    StringComparer.OrdinalIgnoreCase) &&
-                commit.UserTextDeletes.Contains(
-                    PanelCladdingKeyService.MergeMaskKey,
-                    StringComparer.OrdinalIgnoreCase),
-            "Hide-only save did not remove stale default segment and merge masks.");
+        Require(!commit.UserTextDeletes.Any(PanelCladdingKeyService.IsDeprecatedKey),
+            "Hide-only save must leave the deprecated mask keys untouched.");
     }
 
     private static void VerifyMatchAndSpawnDefaults(PanelCladdingKeyService keys)
@@ -148,9 +143,9 @@ internal static class Program
             "Encode match target defaults");
         var targetText = new Dictionary<string, string>(layout.SourceUserText, StringComparer.OrdinalIgnoreCase)
         {
-            [PanelCladdingKeyService.SegmentMaskKey] = staleDefaults.SegmentMask,
-            [PanelCladdingKeyService.MergeMaskKey] = staleDefaults.MergeMask,
-            [PanelCladdingKeyService.HideMaskKey] = staleDefaults.HideMask
+            ["CW_2.12_DELETE_MASK"] = staleDefaults.SegmentMask,
+            ["CW_2.10_MERGE_MASK"] = staleDefaults.MergeMask,
+            ["CW_2.11_HIDE_MASK"] = staleDefaults.HideMask
         };
         var target = new PanelCladdingMatchPanelSnapshot
         {
@@ -163,15 +158,10 @@ internal static class Program
         Require(matched.Success && matched.Data is not null, $"Default curve match failed: {matched.Message}");
         PanelCladdingMatchTargetPlan targetPlan = matched.Data!.Targets.Single();
         Require(targetPlan.UserTextWrites.ContainsKey(PanelCladdingKeyService.FrameConfigBackupKey) &&
-                !targetPlan.UserTextWrites.Keys.Any(PanelCladdingKeyService.IsRetiredFrameKey),
+                !targetPlan.UserTextWrites.Keys.Any(PanelCladdingKeyService.IsDeprecatedKey),
             "Default curve match must write combined configuration without separate masks.");
-        Require(new[]
-            {
-                PanelCladdingKeyService.SegmentMaskKey,
-                PanelCladdingKeyService.MergeMaskKey,
-                PanelCladdingKeyService.HideMaskKey
-            }.All(key => targetPlan.UserTextDeletes.Contains(key, StringComparer.OrdinalIgnoreCase)),
-            "Default curve match did not clean all stale target topology masks.");
+        Require(!targetPlan.UserTextDeletes.Any(PanelCladdingKeyService.IsDeprecatedKey),
+            "Curve match must leave the deprecated target mask keys untouched.");
 
         var spawnText = new Dictionary<string, string>(layout.SourceUserText, StringComparer.OrdinalIgnoreCase)
         {
@@ -237,17 +227,6 @@ internal static class Program
                 configured.Data.Panels.Count == 0 && configured.Data.SkippedPanelIds.SequenceEqual(
                     [Guid.Parse("A8200000-0000-0000-0000-000000000203")]),
             "PCcrvTemplate did not skip an existing nonblank merge code.");
-
-        Require(!PanelCladdingKeyService.HasNonblankMergeMask(new Dictionary<string, string>()) &&
-                !PanelCladdingKeyService.HasNonblankMergeMask(new Dictionary<string, string>
-                {
-                    [PanelCladdingKeyService.MergeMaskKey.ToLowerInvariant()] = " "
-                }) &&
-                PanelCladdingKeyService.HasNonblankMergeMask(new Dictionary<string, string>
-                {
-                    [PanelCladdingKeyService.MergeMaskKey.ToLowerInvariant()] = "payload"
-                }),
-            "Merge-code eligibility is not case-insensitive with blank values treated as absent.");
     }
 
     private static void VerifySurfaceSyncAndSignatureContracts()
@@ -270,13 +249,13 @@ internal static class Program
     private static void RequireOnly(
         PanelCladdingKeyService keys,
         PanelCladdingTopologyState topology,
-        string expectedKey)
+        string expectedSection)
     {
         IReadOnlyDictionary<string, string> writes = Required(
-            keys.EncodeNonDefaultTopology(topology, 1, 1),
-            $"Encode {expectedKey}");
-        Require(writes.Count == 1 && writes.ContainsKey(expectedKey),
-            $"Expected only {expectedKey}; found {string.Join(", ", writes.Keys)}.");
+            keys.EncodeFrameConfigurationUserText(topology, 1, 1),
+            $"Encode {expectedSection}");
+        Require(writes.Count == 1 && writes[PanelCladdingKeyService.FrameConfigBackupKey] == $"1H 1V | {expectedSection}",
+            $"Expected only '1H 1V | {expectedSection}'; found {string.Join(", ", writes.Select(item => $"{item.Key}={item.Value}"))}.");
     }
 
     private static PanelCladdingLayout BuildLayout(
@@ -302,8 +281,8 @@ internal static class Program
         {
             [PanelCladdingKeyService.GetHorizontalOffsetKey(0)] = "20.00000",
             [PanelCladdingKeyService.GetVerticalOffsetKey(0)] = "15.00000",
-            [PanelCladdingKeyService.TypeCodeKey] = "WT01-2X2-SPARSE",
-            [PanelCladdingKeyService.SignatureKey] = "v4:sha256:stale"
+            ["CW_2.14_CLADDING_TYPE"] = "WT01-2X2-SPARSE",
+            ["Signature"] = "v4:sha256:stale"
         };
         foreach ((string key, string value) in topologyText)
         {

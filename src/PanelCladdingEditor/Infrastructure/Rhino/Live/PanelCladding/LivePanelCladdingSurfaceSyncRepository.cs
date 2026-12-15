@@ -101,6 +101,8 @@ public sealed class LivePanelCladdingSurfaceSyncRepository : ILivePanelCladdingS
                 });
                 continue;
             }
+            LivePanelFrameConfigNotice.Write(scope == PanelCladdingObjectScope.Surfaces ? "PCsyncSrf" : "PCsyncCrv",
+                objectId, layout.Data.FrameConfigurationWarning);
             string pid = GetCanonicalUserText(
                 rhinoObject.Attributes,
                 PanelCladdingSpawnPlanningService.PanelIdUserTextKey);
@@ -135,10 +137,7 @@ public sealed class LivePanelCladdingSurfaceSyncRepository : ILivePanelCladdingS
                     GetCanonicalUserText(rhinoObject.Attributes, CladdingUserTextKey),
                     GetCanonicalUserText(
                         rhinoObject.Attributes,
-                        PanelCladdingSurfaceCoverageService.UserTextKey),
-                    GetCanonicalUserText(
-                        rhinoObject.Attributes,
-                        PanelCladdingSurfaceCoverageService.LegacyUserTextKey)));
+                        PanelCladdingSurfaceCoverageService.UserTextKey)));
                 continue;
             }
             if (rhinoObject.Geometry is Curve curveGeometry &&
@@ -233,23 +232,9 @@ public sealed class LivePanelCladdingSurfaceSyncRepository : ILivePanelCladdingS
             if (scope == PanelCladdingObjectScope.Surfaces)
             {
                 IReadOnlyList<IReadOnlyList<string>>? storedSurfaceCoverages = null;
-                string? coverageKeyIssue = null;
                 foreach (SurfaceReadCandidate surface in panelSurfaces)
                 {
-                    OperationResponse<string> storedCoverage = _surfaceCoverage.ResolveStoredValue(
-                        surface.CoverageValue,
-                        surface.LegacyCoverageValue);
-                    if (!storedCoverage.Success || storedCoverage.Data is null)
-                    {
-                        coverageKeyIssue = $"{storedCoverage.Message} {surface.Object.Id:D}";
-                        break;
-                    }
-                    coverageBySurfaceId[surface.Object.Id] = storedCoverage.Data;
-                }
-                if (coverageKeyIssue is not null)
-                {
-                    AddPanelIssue(panel, coverageKeyIssue);
-                    continue;
+                    coverageBySurfaceId[surface.Object.Id] = surface.CoverageValue;
                 }
                 int coverageValueCount = panelSurfaces.Count(surface =>
                     !string.IsNullOrWhiteSpace(coverageBySurfaceId[surface.Object.Id]));
@@ -522,7 +507,6 @@ public sealed class LivePanelCladdingSurfaceSyncRepository : ILivePanelCladdingS
                     CoverageValue = coverageBySurfaceId.GetValueOrDefault(
                         surface.Object.Id,
                         string.Empty),
-                    LegacyCoverageValue = surface.LegacyCoverageValue,
                     CoveredCellLabels = coveredCellLabels
                 });
             }
@@ -644,17 +628,7 @@ public sealed class LivePanelCladdingSurfaceSyncRepository : ILivePanelCladdingS
                     inferredMasks.Data) ||
                 !string.Equals(storedWidth, expectedWidth, StringComparison.Ordinal) ||
                 !string.Equals(storedHeight, expectedHeight, StringComparison.Ordinal) ||
-                !string.Equals(storedDimension, $"{expectedWidth}x{expectedHeight}", StringComparison.Ordinal) ||
-                panel.UserText.Keys.Any(key =>
-                    PanelCladdingKeyService.IsRetiredFrameKey(key) ||
-                    string.Equals(
-                        key,
-                        PanelCladdingKeyService.SignatureKey,
-                        StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(
-                        key,
-                        PanelCladdingKeyService.LegacySignatureKey,
-                        StringComparison.OrdinalIgnoreCase));
+                !string.Equals(storedDimension, $"{expectedWidth}x{expectedHeight}", StringComparison.Ordinal);
 
             panels.Add(new PanelCladdingSurfaceSyncPanelSnapshot
             {
@@ -819,9 +793,6 @@ public sealed class LivePanelCladdingSurfaceSyncRepository : ILivePanelCladdingS
             DeleteUserTextCaseInsensitive(
                 proposed,
                 PanelCladdingSurfaceCoverageService.UserTextKey);
-            DeleteUserTextCaseInsensitive(
-                proposed,
-                PanelCladdingSurfaceCoverageService.LegacyUserTextKey);
             proposed.SetUserString(CladdingUserTextKey, surfaceWrite.MaterialCode);
             proposed.SetUserString(
                 PanelCladdingSpawnPlanningService.PanelIdUserTextKey,
@@ -958,19 +929,15 @@ public sealed class LivePanelCladdingSurfaceSyncRepository : ILivePanelCladdingS
                 if (key is not null && (_keys.IsOffsetKey(key) ||
                     (panelWrite.WritesCladding && _keys.IsCladdingCellKey(key)) ||
                     PanelCladdingKeyService.IsTopologyKey(key) ||
-                    PanelCladdingKeyService.IsRetiredFrameKey(key) ||
-                    string.Equals(key, PanelCladdingKeyService.FrameAssignmentsKey, StringComparison.OrdinalIgnoreCase) ||
-                    PanelCladdingKeyService.IsRetiredCladdingTypeKey(key)))
+                    string.Equals(key, PanelCladdingKeyService.FrameAssignmentsKey, StringComparison.OrdinalIgnoreCase)))
                 {
                     proposed.DeleteUserString(key);
                 }
             }
-            DeleteUserTextCaseInsensitive(proposed, PanelCladdingKeyService.SignatureKey);
             if (!string.IsNullOrWhiteSpace(frameType.Data))
             {
                 proposed.SetUserString(PanelCladdingKeyService.FrameAssignmentsKey, frameType.Data);
             }
-            DeleteUserTextCaseInsensitive(proposed, PanelCladdingKeyService.LegacySignatureKey);
             DeleteUserTextCaseInsensitive(proposed, PanelCladdingKeyService.UnitWidthKey);
             DeleteUserTextCaseInsensitive(proposed, PanelCladdingKeyService.UnitHeightKey);
             DeleteUserTextCaseInsensitive(proposed, PanelCladdingKeyService.UnitDimensionKey);
@@ -1459,8 +1426,7 @@ public sealed class LivePanelCladdingSurfaceSyncRepository : ILivePanelCladdingS
         string Cid,
         string LayerPath,
         string CladdingValue,
-        string CoverageValue,
-        string LegacyCoverageValue);
+        string CoverageValue);
 
     private sealed record CurveReadCandidate(
         RhinoObject Object,

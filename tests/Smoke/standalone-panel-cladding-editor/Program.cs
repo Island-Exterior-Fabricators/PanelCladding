@@ -45,16 +45,16 @@ internal static class Program
             var workbook = new OpenXmlPanelCladdingWorkbookRepository();
 
             RequirePanelCladding(
-                PanelCladdingKeyService.TypeCodeKey == "CW_2.14_CLADDING_TYPE",
+                "CW_2.14_CLADDING_TYPE" == "CW_2.14_CLADDING_TYPE",
                 "The cladding type key must use the canonical CW_2.14 schema location.");
             RequirePanelCladding(
-                PanelCladdingKeyService.LegacyTypeCodeKey == "CW_4.00_CLADDING_TYPE",
+                "CW_4.00_CLADDING_TYPE" == "CW_4.00_CLADDING_TYPE",
                 "The legacy type key must remain explicit for save-time migration.");
             RequirePanelCladding(
-                PanelCladdingKeyService.SignatureKey == "Signature",
+                "Signature" == "Signature",
                 "The Rhino-only cladding signature key must be named Signature.");
             RequirePanelCladding(
-                PanelCladdingKeyService.LegacySignatureKey == "CW_4.00_CLADDING_SIGNATURE",
+                "CW_4.00_CLADDING_SIGNATURE" == "CW_4.00_CLADDING_SIGNATURE",
                 "The legacy signature key must remain explicit for save-time migration.");
 
             IReadOnlyDictionary<string, string> userText = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)

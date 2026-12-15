@@ -80,28 +80,28 @@ Key numbers were reused across versions, so always match exact key names (for ex
 | `CW_1.05_LOT`, `CW_1.07_WALL_TYPE` | Hand input, inherited | Copied to dependencies; both required to bake surfaces (`PANEL_CLADDING_LOT_NUMBER_REQUIRED`, `..._WALL_TYPE_REQUIRED`) | `Svc/PanelCladdingSpawnPlanningService.cs` |
 | `CW_1.09_FRAME_TYPE`, `CW_6.01_PSF` | Hand input | Frame type is read only by the naming sync; PSF feeds the weight | `Live/LivePanelNamingConventionSync.cs`, `Svc/PanelCladdingAutoAttributeService.cs` |
 | `CW_1.03_ELEVATION`, `CW_1.04_LEVEL` | PCpid output | Elevation `N1`, `E2`…; level two digits relative to the first-floor row (`01`, `00`, `-01`) | `Domain/PanelCladdingPidModels.cs` |
-| `CW_4.<cc>_CLADDING_<c><R>` | Output only | One key per logical-cell representative, e.g. `CW_4.01_CLADDING_1A`; blank stored as one space. Never read, except that logic written before 1.2.4 (no materials) takes each root's material from it once | `PanelCladdingKeyService.GetCellKey`, `PanelCladdingSaveService.cs` |
-| `CW_1.08_FRAME_CONFIG` | Derived code | Code for the `UD_FRAME_CONFIG` text in the project's Frame-Config format (default `AA`) | `Live/LivePanelFrameConfigCodes.cs` |
+| `CW_4.<cc>_CLADDING_<c><R>` | Output only | One key per logical-cell representative, e.g. `CW_4.01_CLADDING_1A`; blank stored as one space. Never read | `PanelCladdingKeyService.GetCellKey`, `PanelCladdingSaveService.cs` |
+| `CW_1.08_FRAME_CONFIG` | Derived code | Code for the `UD_FRAME_CONFIG` text in the project's Frame-Config format (default `AA`); never read to work out a configuration | `Live/LivePanelFrameConfigCodes.cs` |
 | `CW_2.00_UNIT_DIMENSION`, `CW_2.01_UNIT_WIDTH`, `CW_2.02_UNIT_HEIGHT`, `CW_2.07_UNIT_AREA`, `CW_6.02_UNIT_WEIGHT` | Derived (auto) | `<w>x<h>` and `F5` model units, each measured from the trimmed Brep and snapped to the nearest 1/32 inch when within 0.001 inch of it (kept as measured otherwise); area `F3` + ` sqf`; weight = PSF leading number × area, `F3`, or `" "` without PSF | `Svc/PanelCladdingAutoAttributeService.cs`, `Svc/PanelDimensionSnapping.cs` |
 | `UD_PLANE` | Derived, read by all | `{ox, oy, oz};{xx,xy,xz};{yx,yy,yz}`, 6 decimals: Z out of the facade, Y world-up in plane, X = Y×Z, origin lower-left. Kept current by the auto attributes; every command reads the stored frame first so all share one frame | `Svc/PanelCladdingPlaneFormat.cs`, `Infrastructure/Rhino/LivePanelPlane.cs` |
 | Object name | Derived | `ShortName(CID)`: the CID without `CID-<CODE>-`, e.g. `N2-05-05_C` | `PanelCladdingCidService.ShortName` |
 
 `PCpid` also adds blank placeholders (`" "`) for the 30 setup keys in `PanelCladdingPidSetupService.RequiredKeys` and never overwrites a key that exists in any case, except the identity and unit-dimension keys it owns.
 
-Legacy keys, still read for old panels: `CW_9.01_CLADDING_LOGIC` and `CW_9.02_FRAME_CONFIG` (read when the `UD_` key is blank, renamed on the next normalized write by `PlanUserDefinedKeyMigration`); `CW_2.12_DELETE_MASK`, `CW_2.10_MERGE_MASK`, `CW_2.11_HIDE_MASK` (Base64 binary masks, 10-byte header: version 1, kind 1/2/3, H/V track, column and row counts), JSON `{"v":1,"delete","merge","hide"}` or readable text in `CW_1.08`, and `CW_2.09_FRAME_ASSIGNMENTS`.
-A normalized write converts the masks into `UD_FRAME_CONFIG`, which then wins; the next topology write deletes them.
-Not read and deleted when touched: `CW_2.13_CLADDING_LOGIC`, the retired type keys `CW_2.14_CLADDING_TYPE`, `CW_2.13_CLADDING_TYPE`, `CW_1.10_CLADDING_TYPE`, `CW_4.00_CLADDING_TYPE`, `Signature`, `CW_4.00_CLADDING_SIGNATURE`, and `CW_1.5D_FRAME TYPOLOGY`.
-`Plane`, `Config` and `AUTO_panel` are only reported by PCreport.
-Assignment payloads left in `CW_1.09_FRAME_TYPE` by 1.2.0–1.2.4 are not read (PCreport rule A09).
+Deprecated keys (`PanelCladdingKeyService.DeprecatedKeys`, the one exact-name list): `CW_9.01_CLADDING_LOGIC`, `CW_9.02_FRAME_CONFIG`, `CW_2.09_FRAME_ASSIGNMENTS`, the binary masks `CW_2.10_MERGE_MASK`, `CW_2.11_HIDE_MASK` and `CW_2.12_DELETE_MASK`, `CW_2.13_CLADDING_LOGIC`, `CW_1.03_CLADDING_CELLS` (the former `Merge_Mark` name), the retired type and signature keys `CW_2.14_CLADDING_TYPE`, `CW_2.13_CLADDING_TYPE`, `CW_1.10_CLADDING_TYPE`, `CW_4.00_CLADDING_TYPE`, `CW_4.00_CLADDING_SIGNATURE`, `Signature` and `CW_1.5D_FRAME TYPOLOGY`, and `Plane`, `Config` and `AUTO_panel`.
+They have no effect anywhere: no command reads them as data or fallback, renames them, deletes them during a normal write, or lets them change what it shows or writes, and the editor fingerprint leaves them out.
+Only PCclear deletes them and only PCreport rule A11 lists them, both through `IsDeprecatedKey`, which compares the full name case-insensitively and never a key number or pattern.
+Legacy content inside current keys is ignored the same way: JSON or readable text in `CW_1.08`, materials in `CW_4` for logic written before 1.2.4, and assignment payloads left in `CW_1.09_FRAME_TYPE` by 1.2.0–1.2.4 (PCreport rule A09, which PCclear cannot fix because `CW_1.09` is hand input).
 
 ### Value conventions
 
 - A blank value is stored as one space, `PanelCladdingKeyService.PersistedBlankCellValue`, because Rhino does not reliably keep empty user strings; readers trim it to empty.
-- Frame configuration decoding order (`PanelCladdingKeyService.DecodeTopology`): readable text in `UD_FRAME_CONFIG` (or `CW_9.02`), then readable text in `CW_1.08`; a code in `CW_1.08` without a readable configuration fails (`PANEL_FRAME_CONFIG_BACKUP_MISSING`); then JSON; then the binary mask keys.
-  A panel with none of them is the full lattice with nothing merged or hidden.
-- Writers (save, PCcreate, PCmatchCrv, PCcrvTemplate, PCsync) write only `UD_FRAME_CONFIG` (`EncodeFrameConfigurationUserText`) and delete the other topology keys; the code in `CW_1.08` is derived at write time (below).
-  `EncodeNonDefaultTopology` (binary masks) is kept only for the `panel-cladding-sparse-topology` smoke.
-- Retired cladding type and signature generation is suspended: saves and matches delete those keys; `PanelCladdingTypeSignatureService` and the workbook `_CLADDING_INDEX` sheets are dormant.
+- Frame configuration decoding (`PanelCladdingKeyService.ReadTopology`): only the readable text in `UD_FRAME_CONFIG`.
+  When it is missing or blank, or does not parse, fit the H/V track counts or pass the topology invariants, the panel is the full lattice of its own H/V tracks (nothing deleted, merged or hidden) and the read carries a warning (`PANEL_FRAME_CONFIG_MISSING`, `PANEL_FRAME_CONFIG_UNREADABLE`) instead of failing; a panel without tracks has no warning, because the full lattice is its only configuration.
+  `PanelCladdingKeySet.FrameConfigurationWarning` and `PanelCladdingLayout.FrameConfigurationWarning` carry it to PCeditor (a status notice and toast on load), to `LivePanelFrameConfigNotice` (one command-line warning per panel in PCbake, PCsyncSrf, PCsyncCrv, PCmatchSrf, PCmatchCrv, the same-type apply and PCcrvTemplate, which carry on with the full lattice) and to PCreport rule A14 (`FrameConfigurationWarning`).
+  Reading never writes; the next write of the topology stores `UD_FRAME_CONFIG` from the configuration in use.
+- Writers (save, PCcreate, PCmatchCrv, PCcrvTemplate, PCsync) write only `UD_FRAME_CONFIG` (`EncodeFrameConfigurationUserText`); the code in `CW_1.08` is derived at write time (below), and deprecated keys are left as they are.
+- Retired cladding type and signature generation is suspended: no writer writes those keys; `PanelCladdingTypeSignatureService` and the workbook `_CLADDING_INDEX` sheets are dormant.
 
 ### Document-level strings
 
@@ -172,7 +172,7 @@ Managed objects are generated from panel attributes by PCbake and read back by P
   A dependency's `CW_1.05_LOT` mirrors the panel: case variants removed, absent when the panel has none, drift alone counts as a change.
 - **Coverage metadata.**
   `Merge_Mark` = owner cell first, then the other covered cells by column and row, upper case, `;`-separated (`Svc/PanelCladdingSurfaceCoverageService.cs`).
-  `CW_1.03_CLADDING_CELLS` is a read-only alias; differing values fail; sync rewrites `Merge_Mark`.
+  The former name `CW_1.03_CLADDING_CELLS` is deprecated: sync neither reads nor deletes it.
 - **Bake reconciliation** (`Svc/PanelCladdingDependencyReconciliationService.cs`).
   Within the selected `Scope` (`Surfaces` default, `Curves`, `All`): surfaces and curves matching by kind + PID + CID are replaced in place (geometry, layer, colour, user text), missing ones created, stale or duplicate ones deleted.
   Objects outside the scope are untouched.
@@ -229,15 +229,15 @@ Managed objects are generated from panel attributes by PCbake and read back by P
    Width and height are the extent of the trimmed Brep outer loops along the frame's X and Y axes, snapped by `PanelDimensionSnapping`; only a Brep without usable outer loops falls back to the render-mesh extent, which is still snapped.
 3. **Plan**: a pure `Svc/` planner validates the whole batch and returns writes/deletes.
    Nothing is mutated when any panel fails (PCcreate, PCsync and PCbake instead report per-panel issues, skip those panels and select them; PCbake also marks them with dots).
-4. **Prepare**: proposed `ObjectAttributes` are duplicates of the originals with the plan applied, then `LivePanelCladdingCidService.Normalize`: rename `CW_9.xx` to `UD_` keys, lowercase the role, write canonical `UD_FRAME_CONFIG` and its `CW_1.08` code, rewrite the panel CID and name.
-   The editor save, PCcreate, PCmatchSrf/Crv, PCsync and PCbake (source panels) normalize fully; PCcrvTemplate applies only the `UD_` rename and the frame-config code; PCpid writes identity itself; PCclear only deletes.
+4. **Prepare**: proposed `ObjectAttributes` are duplicates of the originals with the plan applied, then `LivePanelCladdingCidService.Normalize`: lowercase the role, write canonical `UD_FRAME_CONFIG` and its `CW_1.08` code, rewrite the panel CID and name.
+   The editor save, PCcreate, PCmatchSrf/Crv, PCsync and PCbake (source panels) normalize fully; PCcrvTemplate applies only the frame-config code; PCpid writes identity itself; PCclear only deletes.
 5. **Apply** in one Undo record named for the operation (`BeginUndoRecord`/`EndUndoRecord`), e.g. "Save Panel Cladding Attributes", "Clear Panel Cladding", "Match Panel Cladding".
    PCbake and PCpid reuse an open command record (`CurrentUndoRecordSerialNumber`) and roll back only what they changed; when PCbake owns the record it undoes it on failure.
 6. **Verify and roll back**: on any failed write the service restores the original attributes in reverse order (`ROLLBACK_FAILED` when that fails).
    PCmatchSrf/Crv and PCsync read the written values back and restore the batch on mismatch.
    One redraw at the end.
 
-Stale-edit guard: the editor keeps a fingerprint (SHA-256 of the Brep CRC, layer index and the `CW_2.*`, `CW_4.*`, `UD_*`, `CW_9.*` and `CW_1.08` values; `LivePanelCladdingRepository.BuildFingerprint`) and saves fail with `PANEL_CLADDING_STALE_EDITOR` when it changed.
+Stale-edit guard: the editor keeps a fingerprint (SHA-256 of the Brep CRC, layer index and the `CW_2.*`, `CW_4.*`, `UD_*` and `CW_1.08` values, deprecated keys left out; `LivePanelCladdingRepository.BuildFingerprint`) and saves fail with `PANEL_CLADDING_STALE_EDITOR` when it changed.
 PCsync re-checks it per panel.
 
 ### Background services
@@ -258,9 +258,9 @@ Registered once in `PanelCladdingEditorPlugin.OnLoad`; they are not commands.
 
 | Command | Reads | Writes | Planner / adapter |
 | --- | --- | --- | --- |
-| PCcreate | Panels + H/V guide curves | Offsets, `UD_FRAME_CONFIG` (no merges), unit dimensions, CID; deletes old offsets, topology, assignments, retired keys; deletes the logic only when it no longer fits the grid; a panel without an applicable guide or with another panel problem is skipped, reported and selected | `Svc/PanelCladdingCreatePlanningService.cs`, `Live/LivePanelCladdingCreateService.cs` |
+| PCcreate | Panels + H/V guide curves | Offsets, `UD_FRAME_CONFIG` (no merges), unit dimensions, CID; deletes old offsets, topology and assignments; deletes the logic only when it no longer fits the grid; a panel without an applicable guide or with another panel problem is skipped, reported and selected | `Svc/PanelCladdingCreatePlanningService.cs`, `Live/LivePanelCladdingCreateService.cs` |
 | PCeditor save | Layout | Scope `Extrusions`: offsets, topology, assignments, dimensions; `Cladding`: logic + `CW_4`; `Both`. With Apply to same type, also the same-type panels (below) | `Application/Services/PanelCladdingSaveService.cs` |
-| PCclear | Panels | Deletes cell, logic, topology, assignment and retired keys; keeps offsets and identity | `Svc/PanelCladdingClearPlanningService.cs` (`PanelCladdingKeyService.IsClearableCladdingAssignmentKey`) |
+| PCclear | Panels | Deletes cell, logic, topology and assignment keys and the deprecated keys; keeps offsets and identity | `Svc/PanelCladdingClearPlanningService.cs` (`PanelCladdingKeyService.IsClearableCladdingAssignmentKey`) |
 | PCmatchSrf | One configured source, targets | Target `CW_4` + logic only (offsets and topology stay); the same physical grid copies the source graph verbatim, otherwise a region mapping from `Svc/PanelCladdingMatchFeasibilityService.cs`; an unconfigured source fails `PANEL_CLADDING_MATCH_SOURCE_NOT_CONFIGURED` | `Svc/PanelCladdingMatchPlanningService.cs`, `Live/LivePanelCladdingMatchService.cs` |
 | PCmatchCrv | Source, targets with equal H/V counts | `UD_FRAME_CONFIG` + `UD_FRAME_ASSIGNMENTS`; offsets and cladding stay | `Svc/PanelCladdingCurveMatchPlanningService.cs` |
 | PCcrvTemplate | Panels, H or V priority | Maximal merge runs on the priority axis, split at missing segments and hide changes; panels already merged are skipped (all skipped = success, no Undo) | `Svc/PanelCladdingCurveTemplatePlanningService.cs` |
@@ -268,7 +268,7 @@ Registered once in `PanelCladdingEditorPlugin.OnLoad`; they are not commands.
 | PCsyncCrv | Panels, associated curves | Curve-inferred offsets (authoritative) and topology from curve spans; stored hidden segments without a curve stay hidden; curve PID/CID/`CRV`/lot/colour/name; cladding keys only on configured panels | same |
 | PCbake | Panels | Managed surfaces/curves (above), panel CID, point order; issue dots for skipped panels | `Live/LivePanelCladdingUpdateService.cs` |
 | PCpid | All panels in the project panel scope as context | PID, CID, elevation, level, placeholders, name, point order; selected panels only | `Svc/PanelCladdingPidPlanningService.cs`, `Live/LivePanelCladdingPidService.cs` |
-| PCreport | Whole model, read-only | Nothing; optional `.xlsx` export (`Summary`, `Issues`) | `Svc/PanelCladdingComplianceService.cs` (rules L01–L07, A01–A13, D01–D06) |
+| PCreport | Whole model, read-only | Nothing; optional `.xlsx` export (`Summary`, `Issues`) | `Svc/PanelCladdingComplianceService.cs` (rules L01–L07, A01–A14, D01–D06) |
 | PCtemplatePNL | Naming sheet | Sheet layout and `PNLFormat` property; document mirror | `Infrastructure/File/OpenXmlPanelNamingTemplate.cs` |
 | PCauto | `PanelCladdingEditor.AutoAttributesOff` | That document string (`none` when every key is on; never deleted, because an absent string means the default); no panel is written by the command itself | `Svc/PanelCladdingAutoAttributeSettings.cs`, `UI/AutoAttributesDialog.xaml` |
 
@@ -287,7 +287,7 @@ The compliance rules reuse the commands' own predicates and services, so the rep
 - Viewport feedback goes through `IPanelViewportHighlight` (`LivePanelViewportHighlight`, a read-only display conduit retargeted after each successful load).
   It draws the edited panel in red and its companions, the same-type panels of the current view, in thinner cyan.
 - **Same type** (`Svc/PanelCladdingSameTypeService.cs`, `Live/LivePanelSameTypeService.cs`).
-  Same cladding compares a canonical signature of the parsed cell map read by `PanelCladdingKeyService.ReadCladdingCellValues` (so `CW_9.01` and pre-1.2.4 logic are read too): every cell's material and the partition of cells into regions, independent of key order, spacing, case and which cell of a region owns the material.
+  Same cladding compares a canonical signature of the parsed cell map read by `PanelCladdingKeyService.ReadCladdingCellValues`: every cell's material and the partition of cells into regions, independent of key order, spacing, case and which cell of a region owns the material.
   Same extrusion compares the trimmed `CW_1.08_FRAME_CONFIG` code, case ignored; a panel without logic or code has no group in that view.
   Candidates are every Brep in the project panel scope (`IsPanelLayerPath`), locked, hidden and reference panels included; the conduit skips panels it cannot draw, and the batch skips panels it cannot write.
   The window computes the groups from the stored values after each load and save, and again before a save with the switch on, so the preview and the targets come from the same code.
@@ -312,7 +312,8 @@ The compliance rules reuse the commands' own predicates and services, so the rep
 ## Changing the model safely
 
 - New panel key: add the constant in `PanelCladdingKeyService.cs` (or the owning service), decide its class (authority, derived, output, hand input), include it in the fingerprint if the editor depends on it, in `IsClearableCladdingAssignmentKey` if PCclear should remove it, and in a compliance rule if it can be wrong in a model.
-- Renaming a key: keep reading the old name, migrate on the next normalized write, never reuse a number that old panels may still carry with another meaning.
+- Retiring a key: add its exact name to `PanelCladdingKeyService.DeprecatedKeys` and stop reading and writing it; nothing migrates or deletes it except PCclear, and PCreport lists it.
+  Match it by its full name only, never by number, and never reuse a number that old panels may still carry with another meaning.
 - Writes that change cladding, topology or identity go through `LivePanelCladdingCidService.Normalize`; every mutating command plans the whole batch first and applies it in one named Undo record (see Command pipeline).
 - Update the package README, this guide and the smokes the change affects (see the [contributing guide](../CONTRIBUTING.md)).
 

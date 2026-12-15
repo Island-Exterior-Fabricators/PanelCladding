@@ -116,13 +116,7 @@ public sealed class PanelCladdingCurveTemplatePlanningService
                 ObjectId = panel.ObjectId,
                 MergeMask = runs.Count > 0 ? masks.Data!.MergeMask : string.Empty,
                 FrameConfig = encoded.Data[PanelCladdingKeyService.FrameConfigBackupKey],
-                UserTextDeletes = runs.Count > 0
-                    ? new[]
-                    {
-                        PanelCladdingKeyService.SignatureKey,
-                        PanelCladdingKeyService.LegacySignatureKey
-                    }
-                    : Array.Empty<string>(),
+                UserTextDeletes = Array.Empty<string>(),
                 MergeRuns = runs
             });
     }

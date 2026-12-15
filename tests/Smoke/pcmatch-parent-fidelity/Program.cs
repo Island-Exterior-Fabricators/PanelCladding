@@ -66,15 +66,15 @@ internal static class Program
         IReadOnlyDictionary<string, string> assignments)
     {
         int horizontalCount = horizontal ? 1 : 0;
-        PanelCladdingTopologyPayloads masks = Required(keys.EncodeTopology(
+        string masks = Required(
+            keys.EncodeFrameConfiguration(
             new PanelCladdingTopologyState(), horizontalCount, 1));
         var text = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             [PanelCladdingKeyService.GetVerticalOffsetKey(0)] = "50",
-            [PanelCladdingKeyService.TypeCodeKey] = "WT01-PARENT",
-            [PanelCladdingKeyService.SignatureKey] = "v4:sha256:parent-fidelity",
-            [PanelCladdingKeyService.SegmentMaskKey] = masks.SegmentMask,
-            [PanelCladdingKeyService.MergeMaskKey] = masks.MergeMask
+            ["CW_2.14_CLADDING_TYPE"] = "WT01-PARENT",
+            ["Signature"] = "v4:sha256:parent-fidelity",
+            [PanelCladdingKeyService.FrameConfigBackupKey] = masks
         };
         if (horizontal)
         {
@@ -93,13 +93,13 @@ internal static class Program
         bool horizontal)
     {
         int horizontalCount = horizontal ? 1 : 0;
-        PanelCladdingTopologyPayloads masks = Required(keys.EncodeTopology(
+        string masks = Required(
+            keys.EncodeFrameConfiguration(
             new PanelCladdingTopologyState(), horizontalCount, 1));
         var text = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             [PanelCladdingKeyService.GetVerticalOffsetKey(0)] = "60",
-            [PanelCladdingKeyService.SegmentMaskKey] = masks.SegmentMask,
-            [PanelCladdingKeyService.MergeMaskKey] = masks.MergeMask
+            [PanelCladdingKeyService.FrameConfigBackupKey] = masks
         };
         if (horizontal)
         {

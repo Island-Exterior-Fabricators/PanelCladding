@@ -13,6 +13,7 @@ namespace PanelCladdingEditor.Infrastructure.Rhino.Live.PanelCladding;
 
 public sealed class LivePanelCladdingMatchService : ILivePanelCladdingMatchService
 {
+    private static readonly PanelCladdingKeyService Keys = new();
     private readonly ILivePanelCladdingRepository _repository;
     private readonly IPanelCladdingMatchPlanningService _planning;
     private readonly string _commandName;
@@ -68,6 +69,7 @@ public sealed class LivePanelCladdingMatchService : ILivePanelCladdingMatchServi
                 $"PANEL_CLADDING_MATCH_SOURCE_READ_FAILED: {sourceObjectId:D}: {source.Message}");
         }
 
+        LivePanelFrameConfigNotice.Write(_commandName, sourceObjectId, Keys.FrameConfigurationWarning(source.Data.UserText));
         var issues = new List<PanelCladdingCheckIssue>();
         var targets = new List<PanelCladdingMatchPanelSnapshot>(targetIds.Length);
         foreach (Guid targetId in targetIds)
@@ -93,6 +95,7 @@ public sealed class LivePanelCladdingMatchService : ILivePanelCladdingMatchServi
                     $"PANEL_CLADDING_MATCH_TARGET_READ_FAILED: {targetId:D}: {target.Message}"));
                 continue;
             }
+            LivePanelFrameConfigNotice.Write(_commandName, targetId, Keys.FrameConfigurationWarning(target.Data.UserText));
             targets.Add(target.Data);
         }
 

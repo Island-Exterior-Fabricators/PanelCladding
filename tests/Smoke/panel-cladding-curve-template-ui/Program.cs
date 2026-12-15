@@ -79,7 +79,7 @@ internal static class Program
         Require(horizontal.MergeRuns.SequenceEqual(expectedHorizontal),
             $"Unexpected H-priority runs: {FormatRuns(horizontal.MergeRuns)}");
         OperationResponse<PanelCladdingTopologyState> combined = keys.DecodeTopology(
-            new Dictionary<string, string> { [PanelCladdingKeyService.FrameConfigKey] = horizontal.FrameConfig }, 2, 3);
+            new Dictionary<string, string> { [PanelCladdingKeyService.FrameConfigBackupKey] = horizontal.FrameConfig }, 2, 3);
         Require(combined.Success && combined.Data is not null &&
                 combined.Data.MergeRuns.SequenceEqual(expectedHorizontal) &&
                 combined.Data.MissingSegments.ToHashSet().SetEquals(original.MissingSegments) &&
@@ -87,14 +87,13 @@ internal static class Program
             "Template combined configuration must retain delete/hide state with the new merge runs.");
         Require(horizontal.MergeRuns.All(run => run.Axis == PanelCladdingTopologyAxis.Horizontal),
             "H priority retained a non-horizontal merge run.");
-        Require(horizontal.UserTextDeletes.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(
-                [PanelCladdingKeyService.SignatureKey, PanelCladdingKeyService.LegacySignatureKey]),
-            "A changed merge mask does not invalidate both stored topology signatures.");
+        Require(horizontal.UserTextDeletes.Count == 0,
+            "A changed merge configuration must leave the deprecated signature keys untouched.");
 
         PanelCladdingTopologyState decodedHorizontal = DecodeWithReplacement(
             keys,
             original,
-            horizontal.MergeMask,
+            horizontal.FrameConfig,
             horizontalTrackCount: 2,
             verticalTrackCount: 3);
         Require(decodedHorizontal.MissingSegments.SequenceEqual(original.MissingSegments) &&
@@ -131,7 +130,7 @@ internal static class Program
         PanelCladdingTopologyState decodedVertical = DecodeWithReplacement(
             keys,
             original,
-            vertical.MergeMask,
+            vertical.FrameConfig,
             horizontalTrackCount: 2,
             verticalTrackCount: 3);
         Require(decodedVertical.MergeRuns.SequenceEqual(expectedVertical),
@@ -247,32 +246,19 @@ internal static class Program
     private static PanelCladdingTopologyState DecodeWithReplacement(
         PanelCladdingKeyService keys,
         PanelCladdingTopologyState original,
-        string mergeMask,
+        string frameConfig,
         int horizontalTrackCount,
         int verticalTrackCount)
     {
-        OperationResponse<PanelCladdingTopologyPayloads> originalPayloads = keys.EncodeTopology(
-            new PanelCladdingTopologyState
-            {
-                MissingSegments = original.MissingSegments,
-                HiddenSegments = original.HiddenSegments
-            },
+        OperationResponse<PanelFrameConfigurationRead> decoded = keys.ReadTopology(
+            new Dictionary<string, string> { [PanelCladdingKeyService.FrameConfigBackupKey] = frameConfig },
             horizontalTrackCount,
             verticalTrackCount);
-        Require(originalPayloads.Success && originalPayloads.Data is not null,
-            $"Original topology did not encode: {originalPayloads.Message}");
-        OperationResponse<PanelCladdingTopologyState> decoded = keys.DecodeTopology(
-            new Dictionary<string, string>
-            {
-                [PanelCladdingKeyService.SegmentMaskKey] = originalPayloads.Data!.SegmentMask,
-                [PanelCladdingKeyService.MergeMaskKey] = mergeMask,
-                [PanelCladdingKeyService.HideMaskKey] = originalPayloads.Data.HideMask
-            },
-            horizontalTrackCount,
-            verticalTrackCount);
-        Require(decoded.Success && decoded.Data is not null,
-            $"Replacement topology did not decode: {decoded.Message}");
-        return decoded.Data!;
+        Require(decoded.Success && decoded.Data is not null && decoded.Data.Warning.Length == 0 &&
+                decoded.Data.Topology.MissingSegments.ToHashSet().SetEquals(original.MissingSegments) &&
+                decoded.Data.Topology.HiddenSegments.ToHashSet().SetEquals(original.HiddenSegments),
+            $"Replacement topology did not decode: {decoded.Message} {decoded.Data?.Warning}");
+        return decoded.Data!.Topology;
     }
 
     private static PanelCladdingCurveTemplatePanelPlan RequirePlan(
@@ -319,8 +305,9 @@ internal static class Program
                 liveSource.IndexOf("_planning.CreatePlan", StringComparison.Ordinal) <
                 liveSource.IndexOf("BeginUndoRecord", StringComparison.Ordinal),
             "Curve-template mutation is not planned first, batched into one Undo record, and rollback-capable.");
-        Require(liveSource.Contains("PanelCladdingKeyService.FrameConfigKey", StringComparison.Ordinal) &&
-                liveSource.Contains("HasNonblankMergeMask", StringComparison.Ordinal) &&
+        Require(liveSource.Contains("PanelCladdingKeyService.FrameConfigBackupKey", StringComparison.Ordinal) &&
+                liveSource.Contains("Topology.MergeRuns.Count > 0", StringComparison.Ordinal) &&
+                !liveSource.Contains("MASK", StringComparison.Ordinal) &&
                 liveSource.Contains("IsNullOrWhiteSpace(panelPlan.MergeMask)", StringComparison.Ordinal) &&
                 !liveSource.Contains("SegmentMaskKey", StringComparison.Ordinal) &&
                 !liveSource.Contains("HideMaskKey", StringComparison.Ordinal),

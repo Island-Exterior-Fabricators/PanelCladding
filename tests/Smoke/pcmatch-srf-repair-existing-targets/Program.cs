@@ -15,7 +15,8 @@ internal static class Program
     private static void Main()
     {
         var keys = new PanelCladdingKeyService();
-        PanelCladdingTopologyPayloads sourceMasks = Required(keys.EncodeTopology(
+        string sourceMasks = Required(
+            keys.EncodeFrameConfiguration(
             new PanelCladdingTopologyState
             {
                 MissingSegments = new[]
@@ -36,7 +37,8 @@ internal static class Program
             [PanelCladdingKeyService.GetCellKey(1, "A")] = "0A",
             [PanelCladdingKeyService.GetCellKey(0, "B")] = "MPL-002"
         };
-        PanelCladdingTopologyPayloads targetMasks = Required(keys.EncodeTopology(
+        string targetMasks = Required(
+            keys.EncodeFrameConfiguration(
             new PanelCladdingTopologyState(),
             horizontalTrackCount: 1,
             verticalTrackCount: 1));
@@ -47,8 +49,8 @@ internal static class Program
             [PanelCladdingKeyService.GetCellKey(0, "A")] = "OLD-001",
             [PanelCladdingKeyService.GetCellKey(0, "B")] = "OLD-002",
             [PanelCladdingKeyService.GetCellKey(1, "B")] = "OLD-003",
-            [PanelCladdingKeyService.TypeCodeKey] = "TARGET-TYPE",
-            [PanelCladdingKeyService.SignatureKey] = "target-signature",
+            ["CW_2.14_CLADDING_TYPE"] = "TARGET-TYPE",
+            ["Signature"] = "target-signature",
             ["CustomNote"] = "preserve"
         };
 
@@ -70,12 +72,11 @@ internal static class Program
             "Correctly applied repair plan failed postcondition validation.");
         Require(applied[PanelCladdingKeyService.GetHorizontalOffsetKey(0)] == "100" &&
                 applied[PanelCladdingKeyService.GetVerticalOffsetKey(0)] == "60" &&
-                applied[PanelCladdingKeyService.SegmentMaskKey] == targetMasks.SegmentMask &&
-                applied[PanelCladdingKeyService.MergeMaskKey] == targetMasks.MergeMask &&
-                applied[PanelCladdingKeyService.TypeCodeKey] == "TARGET-TYPE" &&
-                !applied.ContainsKey(PanelCladdingKeyService.SignatureKey) &&
+                applied[PanelCladdingKeyService.FrameConfigBackupKey] == targetMasks &&
+                applied["CW_2.14_CLADDING_TYPE"] == "TARGET-TYPE" &&
+                applied.ContainsKey("Signature") &&
                 applied["CustomNote"] == "preserve",
-            "Repair changed target-owned non-cell attributes or retained Signature.");
+            "Repair changed target-owned non-cell attributes or removed Signature.");
 
         var missingParent = new Dictionary<string, string>(applied, StringComparer.OrdinalIgnoreCase);
         missingParent.Remove(PanelCladdingKeyService.GetCellKey(1, "A"));
@@ -103,15 +104,14 @@ internal static class Program
     }
 
     private static IReadOnlyDictionary<string, string> GridText(
-        PanelCladdingTopologyPayloads masks,
+        string masks,
         string horizontal,
         string vertical) =>
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             [PanelCladdingKeyService.GetHorizontalOffsetKey(0)] = horizontal,
             [PanelCladdingKeyService.GetVerticalOffsetKey(0)] = vertical,
-            [PanelCladdingKeyService.SegmentMaskKey] = masks.SegmentMask,
-            [PanelCladdingKeyService.MergeMaskKey] = masks.MergeMask
+            [PanelCladdingKeyService.FrameConfigBackupKey] = masks
         };
 
     private static PanelCladdingMatchPanelSnapshot Snapshot(

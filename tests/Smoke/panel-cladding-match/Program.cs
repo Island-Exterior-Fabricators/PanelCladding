@@ -18,8 +18,8 @@ internal static class Program
         var keys = new PanelCladdingKeyService();
         var planner = new PanelCladdingMatchPlanningService(keys);
         PanelCladdingMatchPanelSnapshot source = BuildConfiguredSource(SourceId, PlanarGeometry());
-        PanelCladdingTopologyPayloads targetTopology = RequireData(
-            keys.EncodeTopology(new PanelCladdingTopologyState(), 1, 2),
+        string targetTopology = RequireData(
+            keys.EncodeFrameConfiguration(new PanelCladdingTopologyState(), 1, 2),
             "Encode target topology");
         PanelCladdingMatchPanelSnapshot targetOne = Snapshot(
             TargetOneId,
@@ -36,10 +36,9 @@ internal static class Program
                 ["CW_2.04_OFFSET_V0"] = "20",
                 ["CW_2.04_OFFSET_V1"] = "65",
                 [PanelCladdingKeyService.GetCellKey(0, "A")] = " ",
-                [PanelCladdingKeyService.TypeCodeKey] = string.Empty,
-                [PanelCladdingKeyService.SignatureKey] = " ",
-                [PanelCladdingKeyService.SegmentMaskKey] = targetTopology.SegmentMask,
-                [PanelCladdingKeyService.MergeMaskKey] = targetTopology.MergeMask
+                ["CW_2.14_CLADDING_TYPE"] = string.Empty,
+                ["Signature"] = " ",
+                [PanelCladdingKeyService.FrameConfigBackupKey] = targetTopology
             });
         PanelCladdingMatchPanelSnapshot targetTwo = Snapshot(
             TargetTwoId,
@@ -67,18 +66,17 @@ internal static class Program
             "Existing blank cladding keys must be deleted before replacement.");
         Require(!plan.Targets[0].UserTextDeletes.Any(key =>
                 PanelCladdingKeyService.IsTopologyKey(key) ||
-                string.Equals(key, PanelCladdingKeyService.TypeCodeKey, StringComparison.OrdinalIgnoreCase)),
+                string.Equals(key, "CW_2.14_CLADDING_TYPE", StringComparison.OrdinalIgnoreCase)),
             "PCmatchSrf must not clean up target topology or type metadata.");
-        Require(plan.Targets[0].UserTextDeletes.Contains(
-                PanelCladdingKeyService.SignatureKey,
-                StringComparer.OrdinalIgnoreCase),
-            "PCmatchSrf must retire the persisted Signature key on a touched target.");
+        Require(!plan.Targets[0].UserTextDeletes.Any(PanelCladdingKeyService.IsDeprecatedKey) &&
+                !plan.Targets[0].UserTextWrites.Keys.Any(PanelCladdingKeyService.IsDeprecatedKey),
+            "PCmatchSrf must leave deprecated keys such as Signature untouched.");
         foreach (string preserved in new[]
         {
             "CW_1.01_PID", "CW_1.05_LOT", "CW_1.07_WALL_TYPE", "CW_1.02_CID", "Plane", "CustomNote",
             "CW_2.03_OFFSET_H0", "CW_2.04_OFFSET_V0", "CW_2.04_OFFSET_V1",
-            PanelCladdingKeyService.TypeCodeKey,
-            PanelCladdingKeyService.SegmentMaskKey, PanelCladdingKeyService.MergeMaskKey
+            "CW_2.14_CLADDING_TYPE",
+            "Signature", PanelCladdingKeyService.FrameConfigBackupKey
         })
         {
             Require(!plan.Targets[0].UserTextDeletes.Contains(preserved, StringComparer.OrdinalIgnoreCase),
@@ -86,15 +84,15 @@ internal static class Program
             Require(!plan.Targets[0].UserTextWrites.ContainsKey(preserved),
                 $"Identity/unrelated key {preserved} must not be overwritten.");
         }
-        Console.WriteLine("[OK] multi-target transfer preserves offsets, masks, type metadata, and retires Signature");
+        Console.WriteLine("[OK] multi-target transfer preserves offsets, frame configuration, type metadata, and deprecated keys");
 
         PanelCladdingMatchPanelSnapshot oneCellSource = Snapshot(
             SourceId,
             PlanarGeometry(),
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
-                [PanelCladdingKeyService.TypeCodeKey] = "WT01-1X1-ABCDEF12",
-                [PanelCladdingKeyService.SignatureKey] = "v2:sha256:onecell",
+                ["CW_2.14_CLADDING_TYPE"] = "WT01-1X1-ABCDEF12",
+                ["Signature"] = "v2:sha256:onecell",
                 [PanelCladdingKeyService.GetCellKey(0, "A")] = "gl01"
             });
         PanelCladdingMatchPanelSnapshot oneCellTarget = Snapshot(
@@ -183,7 +181,7 @@ internal static class Program
             PlanarGeometry(),
             new Dictionary<string, string>
             {
-                [PanelCladdingKeyService.LegacyTypeCodeKey] = "LEGACY",
+                ["CW_4.00_CLADDING_TYPE"] = "LEGACY",
                 [PanelCladdingKeyService.GetHorizontalOffsetKey(0)] = "60",
                 [PanelCladdingKeyService.GetVerticalOffsetKey(0)] = "25",
                 [PanelCladdingKeyService.GetVerticalOffsetKey(1)] = "75"
@@ -193,7 +191,7 @@ internal static class Program
             "Metadata-only target plan");
 
         var missingSignature = new Dictionary<string, string>(source.UserText, StringComparer.OrdinalIgnoreCase);
-        missingSignature.Remove(PanelCladdingKeyService.SignatureKey);
+        missingSignature.Remove("Signature");
         RequireData(
             planner.CreatePlan(Snapshot(SourceId, PlanarGeometry(), missingSignature), new[] { emptyTarget }),
             "Source without signature plan");
@@ -213,8 +211,8 @@ internal static class Program
         PanelCladdingMatchPlanningService planner,
         PanelCladdingKeyService keys)
     {
-        PanelCladdingTopologyPayloads masks = RequireData(
-            keys.EncodeTopology(new PanelCladdingTopologyState(), 1, 1),
+        string masks = RequireData(
+            keys.EncodeFrameConfiguration(new PanelCladdingTopologyState(), 1, 1),
             "Encode parent-cell topology");
         PanelCladdingMatchPanelSnapshot source = Snapshot(
             SourceId,
@@ -227,10 +225,9 @@ internal static class Program
                 [PanelCladdingKeyService.GetCellKey(0, "B")] = "MPL-001",
                 [PanelCladdingKeyService.GetCellKey(1, "A")] = "0A",
                 [PanelCladdingKeyService.GetCellKey(1, "B")] = "0B",
-                [PanelCladdingKeyService.TypeCodeKey] = "WT01-2X2-PARENT",
-                [PanelCladdingKeyService.SignatureKey] = "v4:sha256:parent",
-                [PanelCladdingKeyService.SegmentMaskKey] = masks.SegmentMask,
-                [PanelCladdingKeyService.MergeMaskKey] = masks.MergeMask
+                ["CW_2.14_CLADDING_TYPE"] = "WT01-2X2-PARENT",
+                ["Signature"] = "v4:sha256:parent",
+                [PanelCladdingKeyService.FrameConfigBackupKey] = masks
             });
         PanelCladdingMatchPlan plan = RequireData(
             planner.CreatePlan(
@@ -319,8 +316,8 @@ internal static class Program
             ["CW_2.03_OFFSET_H0"] = "40",
             ["CW_2.04_OFFSET_V0"] = "30",
             ["CW_2.04_OFFSET_V1"] = "70",
-            [PanelCladdingKeyService.TypeCodeKey] = "WT01-3X2-ABCDEF12",
-            [PanelCladdingKeyService.SignatureKey] = "v2:sha256:configured",
+            ["CW_2.14_CLADDING_TYPE"] = "WT01-3X2-ABCDEF12",
+            ["Signature"] = "v2:sha256:configured",
             ["CW_1.01_PID"] = "SOURCE"
         };
         string[] materials = { "gl01", "gl02", "stn01", "stn02", "ter01", "ter02" };
@@ -334,8 +331,8 @@ internal static class Program
             }
         }
         userText.Remove(PanelCladdingKeyService.GetCellKey(0, "B"));
-        PanelCladdingTopologyPayloads topology = RequireData(
-            new PanelCladdingKeyService().EncodeTopology(
+        string topology = RequireData(
+            new PanelCladdingKeyService().EncodeFrameConfiguration(
                 new PanelCladdingTopologyState
                 {
                     MissingSegments = new[]
@@ -350,8 +347,7 @@ internal static class Program
                 horizontalTrackCount: 1,
                 verticalTrackCount: 2),
             "Encode configured source topology");
-        userText[PanelCladdingKeyService.SegmentMaskKey] = topology.SegmentMask;
-        userText[PanelCladdingKeyService.MergeMaskKey] = topology.MergeMask;
+        userText[PanelCladdingKeyService.FrameConfigBackupKey] = topology;
         return Snapshot(objectId, geometry, userText);
     }
 

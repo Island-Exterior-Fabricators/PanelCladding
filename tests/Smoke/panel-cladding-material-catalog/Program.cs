@@ -95,14 +95,13 @@ try
     });
     Assert(saved.Success && saved.Data is not null, saved.Message);
     Assert(saved.Data!.SheetName == string.Empty, "Panel save must not produce a workbook type sheet.");
-    Assert(live.LastCommit?.UserTextWrites.ContainsKey(PanelCladdingKeyService.TypeCodeKey) == false &&
+    Assert(live.LastCommit?.UserTextWrites.ContainsKey("CW_2.14_CLADDING_TYPE") == false &&
            saved.Data.TypeCode == string.Empty,
         "Panel save recreated the suspended cladding type key.");
-    Assert(live.LastCommit?.UserTextWrites.ContainsKey(PanelCladdingKeyService.SignatureKey) == false &&
-           live.LastCommit.UserTextDeletes.Contains(
-               PanelCladdingKeyService.SignatureKey,
-               StringComparer.OrdinalIgnoreCase),
-        "Panel save did not retire the legacy cladding signature key.");
+    Assert(live.LastCommit is not null &&
+           !live.LastCommit.UserTextWrites.Keys.Any(PanelCladdingKeyService.IsDeprecatedKey) &&
+           !live.LastCommit.UserTextDeletes.Any(PanelCladdingKeyService.IsDeprecatedKey),
+        "Panel save touched a deprecated key such as the legacy cladding signature.");
 
     string root = RegressionPaths.RepositoryRoot;
     string xaml = File.ReadAllText(Path.Combine(root, "src", "PanelCladdingEditor", "UI", "PanelCladdingEditorWindow.xaml"));

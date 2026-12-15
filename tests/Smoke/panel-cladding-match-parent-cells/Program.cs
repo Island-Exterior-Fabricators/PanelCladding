@@ -28,11 +28,9 @@ internal static class Program
         Require(!targetPlan.UserTextWrites.Keys.Any(keys.IsOffsetKey) &&
                 !targetPlan.UserTextDeletes.Any(keys.IsOffsetKey),
             "Parent-cell matching must not copy or delete target H/V offsets.");
-        Require(!targetPlan.UserTextWrites.ContainsKey(PanelCladdingKeyService.SegmentMaskKey) &&
-                !targetPlan.UserTextWrites.ContainsKey(PanelCladdingKeyService.MergeMaskKey) &&
-                !targetPlan.UserTextDeletes.Contains(PanelCladdingKeyService.SegmentMaskKey, StringComparer.OrdinalIgnoreCase) &&
-                !targetPlan.UserTextDeletes.Contains(PanelCladdingKeyService.MergeMaskKey, StringComparer.OrdinalIgnoreCase),
-            "PCmatchSrf must preserve target topology masks.");
+        Require(!targetPlan.UserTextWrites.Keys.Any(PanelCladdingKeyService.IsTopologyKey) &&
+                !targetPlan.UserTextDeletes.Any(PanelCladdingKeyService.IsTopologyKey),
+            "PCmatchSrf must preserve the target frame configuration.");
         Console.WriteLine("[OK] planned writes preserve 0A/0B parent references instead of flattening them.");
 
         Dictionary<string, string> applied = ApplyPlan(targetText, targetPlan);
@@ -70,8 +68,8 @@ internal static class Program
 
     private static IReadOnlyDictionary<string, string> SourceText(PanelCladdingKeyService keys)
     {
-        PanelCladdingTopologyPayloads masks = Required(
-            keys.EncodeTopology(new PanelCladdingTopologyState(), 1, 1),
+        string masks = Required(
+            keys.EncodeFrameConfiguration(new PanelCladdingTopologyState(), 1, 1),
             "Encode source masks");
         return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -81,24 +79,22 @@ internal static class Program
             [PanelCladdingKeyService.GetCellKey(0, "B")] = "MPL-001",
             [PanelCladdingKeyService.GetCellKey(1, "A")] = "0A",
             [PanelCladdingKeyService.GetCellKey(1, "B")] = "0B",
-            [PanelCladdingKeyService.TypeCodeKey] = "WT01-2X2-PARENT",
-            [PanelCladdingKeyService.SignatureKey] = "v4:sha256:parent",
-            [PanelCladdingKeyService.SegmentMaskKey] = masks.SegmentMask,
-            [PanelCladdingKeyService.MergeMaskKey] = masks.MergeMask
+            ["CW_2.14_CLADDING_TYPE"] = "WT01-2X2-PARENT",
+            ["Signature"] = "v4:sha256:parent",
+            [PanelCladdingKeyService.FrameConfigBackupKey] = masks
         };
     }
 
     private static IReadOnlyDictionary<string, string> TargetText(PanelCladdingKeyService keys)
     {
-        PanelCladdingTopologyPayloads masks = Required(
-            keys.EncodeTopology(new PanelCladdingTopologyState(), 1, 1),
+        string masks = Required(
+            keys.EncodeFrameConfiguration(new PanelCladdingTopologyState(), 1, 1),
             "Encode target masks");
         return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             [PanelCladdingKeyService.GetHorizontalOffsetKey(0)] = "25",
             [PanelCladdingKeyService.GetVerticalOffsetKey(0)] = "65",
-            [PanelCladdingKeyService.SegmentMaskKey] = masks.SegmentMask,
-            [PanelCladdingKeyService.MergeMaskKey] = masks.MergeMask,
+            [PanelCladdingKeyService.FrameConfigBackupKey] = masks,
             ["CW_1.01_PID"] = "TARGET",
             ["CustomNote"] = "preserve"
         };

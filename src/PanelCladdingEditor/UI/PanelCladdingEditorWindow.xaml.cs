@@ -156,13 +156,20 @@ public partial class PanelCladdingEditorWindow : Window
             RefreshCanvas();
             UpdateSelectionUi(syncAssignmentMode: true);
             RefreshDirtyState();
+            string frameConfigNotice = FrameConfigurationNotice(_sourceLayout.FrameConfigurationWarning);
             SetStatus(
                 !_layout.CanSave
                     ? "This panel is not reliably projectable."
-                    : collapsedTracks > 0
-                        ? $"{collapsedTracks} empty extrusion {(collapsedTracks == 1 ? "track was" : "tracks were")} normalized · Save to update panel attributes"
-                        : "Grid metadata loaded",
-                !_layout.CanSave);
+                    : frameConfigNotice.Length > 0
+                        ? frameConfigNotice
+                        : collapsedTracks > 0
+                            ? $"{collapsedTracks} empty extrusion {(collapsedTracks == 1 ? "track was" : "tracks were")} normalized · Save to update panel attributes"
+                            : "Grid metadata loaded",
+                !_layout.CanSave || frameConfigNotice.Length > 0);
+            if (frameConfigNotice.Length > 0)
+            {
+                ShowToast(frameConfigNotice);
+            }
         }
         finally
         {
@@ -173,6 +180,13 @@ public partial class PanelCladdingEditorWindow : Window
         UpdateViewportHighlightVisibility();
         return OperationResponse.Ok();
     }
+
+    internal static string FrameConfigurationNotice(string warning) =>
+        string.IsNullOrWhiteSpace(warning)
+            ? string.Empty
+            : warning.StartsWith(PanelCladdingKeyService.FrameConfigMissingCode, StringComparison.Ordinal)
+                ? $"No frame configuration ({PanelCladdingKeyService.FrameConfigBackupKey}) on this panel · showing the full H/V lattice · Save Extrusions to store it"
+                : $"Frame configuration ({PanelCladdingKeyService.FrameConfigBackupKey}) cannot be read · showing the full H/V lattice · Save Extrusions to replace it";
 
     private PanelSameTypeKind ActiveSameTypeKind => _activeView == PanelEditorView.Extrusion
         ? PanelSameTypeKind.Extrusion

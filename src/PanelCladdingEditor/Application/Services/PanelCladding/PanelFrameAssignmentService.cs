@@ -21,10 +21,6 @@ public sealed partial class PanelFrameAssignmentService
     {
         OperationResponse<string> payload = PanelCladdingKeyService.ReadFrameAttribute(
             userText, PanelCladdingKeyService.FrameAssignmentsKey);
-        if (payload.Success && string.IsNullOrWhiteSpace(payload.Data))
-        {
-            payload = PanelCladdingKeyService.ReadFrameAttribute(userText, PanelCladdingKeyService.LegacyFrameAssignmentsKey);
-        }
         return payload.Success
             ? Decode(payload.Data, horizontalTrackCount, verticalTrackCount, topology)
             : OperationResponse<PanelFrameAssignmentState>.Fail(payload.Message);

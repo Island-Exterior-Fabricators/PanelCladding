@@ -9,24 +9,12 @@ namespace PanelCladdingEditor.Application.Services.PanelCladding;
 public sealed partial class PanelCladdingKeyService
 {
     public const int OffsetDecimalPlaces = 5;
-    public const string TypeCodeKey = "CW_2.14_CLADDING_TYPE";
     public const string FrameConfigKey = "CW_1.08_FRAME_CONFIG";
     public const string FrameTypeKey = "CW_1.09_FRAME_TYPE";
     public const string FrameAssignmentsKey = "UD_FRAME_ASSIGNMENTS";
     public const string PlaneKey = "UD_PLANE";
-    public const string LegacyFrameTypologyKey = "CW_1.5D_FRAME TYPOLOGY";
-    public const string LegacyFrameAssignmentsKey = "CW_2.09_FRAME_ASSIGNMENTS";
-    public const string LegacyTypeCodeKey = "CW_4.00_CLADDING_TYPE";
-    public const string SignatureKey = "Signature";
-    public const string LegacySignatureKey = "CW_4.00_CLADDING_SIGNATURE";
-    public const string SegmentMaskKey = "CW_2.12_DELETE_MASK";
-    public const string MergeMaskKey = "CW_2.10_MERGE_MASK";
-    public const string HideMaskKey = "CW_2.11_HIDE_MASK";
     public const string CladdingLogicKey = "UD_CLADDING_LOGIC";
-    public const string LegacyCladdingLogicKey = "CW_2.13_CLADDING_LOGIC";
     public const string FrameConfigBackupKey = "UD_FRAME_CONFIG";
-    public const string LegacyUserDefinedCladdingLogicKey = "CW_9.01_CLADDING_LOGIC";
-    public const string LegacyUserDefinedFrameConfigKey = "CW_9.02_FRAME_CONFIG";
     public const string UnitDimensionKey = "CW_2.00_UNIT_DIMENSION";
     public const string UnitWidthKey = "CW_2.01_UNIT_WIDTH";
     public const string UnitHeightKey = "CW_2.02_UNIT_HEIGHT";
@@ -41,12 +29,6 @@ public sealed partial class PanelCladdingKeyService
     private const byte HidePayloadKind = 3;
     private const int TopologyHeaderLength = 10;
     private const int MaxTopologyBitCount = 16_000_000;
-
-    public static bool IsRetiredCladdingTypeKey(string key) =>
-        string.Equals(key, TypeCodeKey, StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(key, "CW_2.13_CLADDING_TYPE", StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(key, "CW_1.10_CLADDING_TYPE", StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(key, LegacyTypeCodeKey, StringComparison.OrdinalIgnoreCase);
 
     public OperationResponse<PanelCladdingKeySet> Parse(
         IReadOnlyDictionary<string, string> userText,
@@ -101,7 +83,7 @@ public sealed partial class PanelCladdingKeyService
                 $"{horizontal.Data.Count}H {vertical.Data.Count}V grid has {keySet.Data.Cells.Count}. " +
                 "Save cladding in PCeditor, or re-run PCcreate to clear the stale logic.");
         }
-        OperationResponse<PanelCladdingTopologyState> topology = DecodeTopology(
+        OperationResponse<PanelFrameConfigurationRead> topology = ReadTopology(
             userText,
             horizontal.Data.Count,
             vertical.Data.Count);
@@ -114,7 +96,7 @@ public sealed partial class PanelCladdingKeyService
                 userText,
                 horizontal.Data.Count,
                 vertical.Data.Count,
-                topology.Data);
+                topology.Data.Topology);
         if (!frameAssignments.Success || frameAssignments.Data is null)
         {
             return OperationResponse<PanelCladdingKeySet>.Fail(frameAssignments.Message);
@@ -124,9 +106,10 @@ public sealed partial class PanelCladdingKeyService
             HorizontalOffsets = keySet.Data.HorizontalOffsets,
             VerticalOffsets = keySet.Data.VerticalOffsets,
             Cells = keySet.Data.Cells,
-            Topology = topology.Data,
+            Topology = topology.Data.Topology,
             FrameAssignments = frameAssignments.Data,
-            CladdingConfigured = claddingConfigured
+            CladdingConfigured = claddingConfigured,
+            FrameConfigurationWarning = topology.Data.Warning
         });
     }
 
@@ -142,16 +125,11 @@ public sealed partial class PanelCladdingKeyService
         {
             return logic;
         }
-        bool legacy = !PanelCladdingLogicService.HasMaterials(logic.Data);
         var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach ((string label, string value) in logic.Data)
         {
             Match cell = CellLabelPartsRegex().Match(label);
-            string key = GetCellKey(int.Parse(cell.Groups[1].Value, CultureInfo.InvariantCulture), cell.Groups[2].Value);
-            string legacyMaterial = legacy && value.Length == 0
-                ? userText.FirstOrDefault(item => string.Equals(item.Key, key, StringComparison.OrdinalIgnoreCase)).Value?.Trim() ?? string.Empty
-                : string.Empty;
-            values[key] = legacyMaterial.Length > 0 && !IsCellLabelToken(legacyMaterial) ? legacyMaterial : value;
+            values[GetCellKey(int.Parse(cell.Groups[1].Value, CultureInfo.InvariantCulture), cell.Groups[2].Value)] = value;
         }
         return OperationResponse<IReadOnlyDictionary<string, string>>.Ok(values);
     }
@@ -237,16 +215,10 @@ public sealed partial class PanelCladdingKeyService
         }
 
         return CladdingCellRegex().IsMatch(key) ||
-            IsRetiredCladdingTypeKey(key) ||
-            string.Equals(key, SignatureKey, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(key, LegacySignatureKey, StringComparison.OrdinalIgnoreCase) ||
             string.Equals(key, CladdingLogicKey, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(key, LegacyCladdingLogicKey, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(key, LegacyUserDefinedCladdingLogicKey, StringComparison.OrdinalIgnoreCase) ||
             string.Equals(key, FrameAssignmentsKey, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(key, LegacyFrameAssignmentsKey, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(key, LegacyFrameTypologyKey, StringComparison.OrdinalIgnoreCase) ||
-            IsTopologyKey(key);
+            IsTopologyKey(key) ||
+            IsDeprecatedKey(key);
     }
 
     public bool IsCladdingCellKey(string key)
@@ -262,14 +234,7 @@ public sealed partial class PanelCladdingKeyService
 
     public static bool IsTopologyKey(string key) =>
         string.Equals(key, FrameConfigKey, StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(key, FrameConfigBackupKey, StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(key, LegacyUserDefinedFrameConfigKey, StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(key, SegmentMaskKey, StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(key, MergeMaskKey, StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(key, HideMaskKey, StringComparison.OrdinalIgnoreCase);
-
-    public static bool HasNonblankMergeMask(IReadOnlyDictionary<string, string> userText) =>
-        HasNonblankValue(userText, MergeMaskKey);
+        string.Equals(key, FrameConfigBackupKey, StringComparison.OrdinalIgnoreCase);
 
     public OperationResponse<PanelCladdingTopologyPayloads> EncodeTopology(
         PanelCladdingTopologyState topology,
@@ -393,41 +358,11 @@ public sealed partial class PanelCladdingKeyService
         });
     }
 
-    public OperationResponse<IReadOnlyDictionary<string, string>> EncodeNonDefaultTopology(
-        PanelCladdingTopologyState topology,
-        int horizontalTrackCount,
-        int verticalTrackCount)
-    {
-        OperationResponse<PanelCladdingTopologyPayloads> encoded = EncodeTopology(
-            topology,
-            horizontalTrackCount,
-            verticalTrackCount);
-        if (!encoded.Success || encoded.Data is null)
-        {
-            return OperationResponse<IReadOnlyDictionary<string, string>>.Fail(encoded.Message);
-        }
-
-        var writes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        if (topology.MissingSegments.Count > 0)
-        {
-            writes[SegmentMaskKey] = encoded.Data.SegmentMask;
-        }
-        if (topology.MergeRuns.Count > 0)
-        {
-            writes[MergeMaskKey] = encoded.Data.MergeMask;
-        }
-        if (topology.HiddenSegments.Count > 0)
-        {
-            writes[HideMaskKey] = encoded.Data.HideMask;
-        }
-        return OperationResponse<IReadOnlyDictionary<string, string>>.Ok(writes);
-    }
-
     public static bool TopologyPersistenceMatches(
         IReadOnlyDictionary<string, string> userText,
         IReadOnlyDictionary<string, string> expectedWrites)
     {
-        foreach (string topologyKey in new[] { FrameConfigBackupKey, LegacyUserDefinedFrameConfigKey, SegmentMaskKey, MergeMaskKey, HideMaskKey })
+        foreach (string topologyKey in new[] { FrameConfigBackupKey })
         {
             KeyValuePair<string, string>[] stored = userText
                 .Where(item => string.Equals(item.Key, topologyKey, StringComparison.OrdinalIgnoreCase))
@@ -448,208 +383,6 @@ public sealed partial class PanelCladdingKeyService
             }
         }
         return true;
-    }
-
-    private static bool HasNonblankValue(
-        IReadOnlyDictionary<string, string> userText,
-        string requestedKey) =>
-        userText.Any(item =>
-            string.Equals(item.Key, requestedKey, StringComparison.OrdinalIgnoreCase) &&
-            !string.IsNullOrWhiteSpace(item.Value));
-
-    public OperationResponse<PanelCladdingTopologyState> DecodeTopology(
-        IReadOnlyDictionary<string, string> userText,
-        int horizontalTrackCount,
-        int verticalTrackCount)
-    {
-        OperationResponse dimensions = ValidateTopologyDimensions(horizontalTrackCount, verticalTrackCount);
-        if (!dimensions.Success)
-        {
-            return OperationResponse<PanelCladdingTopologyState>.Fail(dimensions.Message);
-        }
-        OperationResponse<PanelFrameConfigFormat.Parsed?> readable = ReadReadableFrameConfiguration(userText);
-        if (!readable.Success)
-        {
-            return OperationResponse<PanelCladdingTopologyState>.Fail(readable.Message);
-        }
-        if (readable.Data is not null)
-        {
-            if (readable.Data.HorizontalTrackCount != horizontalTrackCount ||
-                readable.Data.VerticalTrackCount != verticalTrackCount)
-            {
-                return OperationResponse<PanelCladdingTopologyState>.Fail(
-                    $"PANEL_FRAME_CONFIG_GRID_MISMATCH: configuration is {readable.Data.HorizontalTrackCount}H " +
-                    $"{readable.Data.VerticalTrackCount}V but the panel has {horizontalTrackCount}H {verticalTrackCount}V.");
-            }
-            OperationResponse<PanelCladdingTopologyPayloads> validated = EncodeTopology(
-                readable.Data.Topology, horizontalTrackCount, verticalTrackCount);
-            return validated.Success
-                ? OperationResponse<PanelCladdingTopologyState>.Ok(readable.Data.Topology)
-                : OperationResponse<PanelCladdingTopologyState>.Fail(validated.Message);
-        }
-        int columnCount = verticalTrackCount + 1;
-        int rowCount = horizontalTrackCount + 1;
-        int segmentBitCount = horizontalTrackCount * columnCount + verticalTrackCount * rowCount;
-        int mergeBitCount = horizontalTrackCount * Math.Max(0, columnCount - 1) +
-            verticalTrackCount * Math.Max(0, rowCount - 1);
-        OperationResponse<PanelCladdingTopologyPayloads> payloads = ReadFrameConfiguration(userText);
-        if (!payloads.Success || payloads.Data is null)
-        {
-            return OperationResponse<PanelCladdingTopologyState>.Fail(payloads.Message);
-        }
-        string segmentPayload = payloads.Data.SegmentMask;
-        string mergePayload = payloads.Data.MergeMask;
-        string hidePayload = payloads.Data.HideMask;
-        OperationResponse<bool[]> segmentBits = DecodeMask(
-            segmentPayload,
-            SegmentPayloadKind,
-            horizontalTrackCount,
-            verticalTrackCount,
-            columnCount,
-            rowCount,
-            segmentBitCount,
-            defaultValue: true);
-        if (!segmentBits.Success || segmentBits.Data is null)
-        {
-            return OperationResponse<PanelCladdingTopologyState>.Fail(segmentBits.Message);
-        }
-        OperationResponse<bool[]> mergeBits = DecodeMask(
-            mergePayload,
-            MergePayloadKind,
-            horizontalTrackCount,
-            verticalTrackCount,
-            columnCount,
-            rowCount,
-            mergeBitCount,
-            defaultValue: false);
-        if (!mergeBits.Success || mergeBits.Data is null)
-        {
-            return OperationResponse<PanelCladdingTopologyState>.Fail(mergeBits.Message);
-        }
-        OperationResponse<bool[]> hideBits = DecodeMask(
-            hidePayload,
-            HidePayloadKind,
-            horizontalTrackCount,
-            verticalTrackCount,
-            columnCount,
-            rowCount,
-            segmentBitCount,
-            defaultValue: false);
-        if (!hideBits.Success || hideBits.Data is null)
-        {
-            return OperationResponse<PanelCladdingTopologyState>.Fail(hideBits.Message);
-        }
-
-        var missing = new HashSet<PanelCladdingSegmentCoordinate>();
-        for (int track = 0; track < horizontalTrackCount; track++)
-        {
-            for (int bay = 0; bay < columnCount; bay++)
-            {
-                var coordinate = new PanelCladdingSegmentCoordinate(PanelCladdingTopologyAxis.Horizontal, track, bay);
-                if (!segmentBits.Data[track * columnCount + bay])
-                {
-                    missing.Add(coordinate);
-                }
-            }
-        }
-        int verticalSegmentBase = horizontalTrackCount * columnCount;
-        for (int track = 0; track < verticalTrackCount; track++)
-        {
-            for (int bay = 0; bay < rowCount; bay++)
-            {
-                var coordinate = new PanelCladdingSegmentCoordinate(PanelCladdingTopologyAxis.Vertical, track, bay);
-                if (!segmentBits.Data[verticalSegmentBase + track * rowCount + bay])
-                {
-                    missing.Add(coordinate);
-                }
-            }
-        }
-
-        var hidden = new HashSet<PanelCladdingSegmentCoordinate>();
-        for (int track = 0; track < horizontalTrackCount; track++)
-        {
-            for (int bay = 0; bay < columnCount; bay++)
-            {
-                var coordinate = new PanelCladdingSegmentCoordinate(PanelCladdingTopologyAxis.Horizontal, track, bay);
-                if (hideBits.Data[track * columnCount + bay])
-                {
-                    if (missing.Contains(coordinate))
-                    {
-                        return OperationResponse<PanelCladdingTopologyState>.Fail(
-                            $"PANEL_CLADDING_HIDE_MASK_CROSSES_MISSING_SEGMENT: {coordinate.Axis}:{track}:{bay}");
-                    }
-                    hidden.Add(coordinate);
-                }
-            }
-        }
-        for (int track = 0; track < verticalTrackCount; track++)
-        {
-            for (int bay = 0; bay < rowCount; bay++)
-            {
-                var coordinate = new PanelCladdingSegmentCoordinate(PanelCladdingTopologyAxis.Vertical, track, bay);
-                if (hideBits.Data[verticalSegmentBase + track * rowCount + bay])
-                {
-                    if (missing.Contains(coordinate))
-                    {
-                        return OperationResponse<PanelCladdingTopologyState>.Fail(
-                            $"PANEL_CLADDING_HIDE_MASK_CROSSES_MISSING_SEGMENT: {coordinate.Axis}:{track}:{bay}");
-                    }
-                    hidden.Add(coordinate);
-                }
-            }
-        }
-
-        var runs = new List<PanelCladdingMergeRun>();
-        OperationResponse horizontalRuns = DecodeMergeRuns(
-            PanelCladdingTopologyAxis.Horizontal,
-            horizontalTrackCount,
-            columnCount,
-            0,
-            mergeBits.Data,
-            missing,
-            runs);
-        if (!horizontalRuns.Success)
-        {
-            return OperationResponse<PanelCladdingTopologyState>.Fail(horizontalRuns.Message);
-        }
-        int horizontalMergeCount = horizontalTrackCount * Math.Max(0, columnCount - 1);
-        OperationResponse verticalRuns = DecodeMergeRuns(
-            PanelCladdingTopologyAxis.Vertical,
-            verticalTrackCount,
-            rowCount,
-            horizontalMergeCount,
-            mergeBits.Data,
-            missing,
-            runs);
-        if (!verticalRuns.Success)
-        {
-            return OperationResponse<PanelCladdingTopologyState>.Fail(verticalRuns.Message);
-        }
-        foreach (PanelCladdingMergeRun run in runs)
-        {
-            int atomCount = run.EndBay - run.StartBay + 1;
-            int hiddenCount = Enumerable.Range(run.StartBay, atomCount)
-                .Count(bay => hidden.Contains(new PanelCladdingSegmentCoordinate(run.Axis, run.Track, bay)));
-            if (hiddenCount > 0 && hiddenCount < atomCount)
-            {
-                return OperationResponse<PanelCladdingTopologyState>.Fail(
-                    $"PANEL_CLADDING_MERGE_MASK_PARTIALLY_HIDDEN: {run.Axis}:{run.Track}:{run.StartBay}-{run.EndBay}");
-            }
-        }
-        return OperationResponse<PanelCladdingTopologyState>.Ok(new PanelCladdingTopologyState
-        {
-            MissingSegments = missing
-                .OrderBy(item => item.Axis)
-                .ThenBy(item => item.Track)
-                .ThenBy(item => item.Bay)
-                .ToArray(),
-            HiddenSegments = hidden
-                .OrderBy(item => item.Axis)
-                .ThenBy(item => item.Track)
-                .ThenBy(item => item.Bay)
-                .ToArray(),
-            MergeRuns = runs.ToArray()
-        });
     }
 
     public static string GetHorizontalOffsetKey(int index)
@@ -822,101 +555,6 @@ public sealed partial class PanelCladdingKeyService
             }
         }
         return Convert.ToBase64String(bytes);
-    }
-
-    private static OperationResponse<bool[]> DecodeMask(
-        string? payload,
-        byte expectedKind,
-        int horizontalTrackCount,
-        int verticalTrackCount,
-        int columnCount,
-        int rowCount,
-        int bitCount,
-        bool defaultValue)
-    {
-        if (string.IsNullOrWhiteSpace(payload))
-        {
-            return OperationResponse<bool[]>.Ok(Enumerable.Repeat(defaultValue, bitCount).ToArray());
-        }
-        byte[] bytes;
-        try
-        {
-            bytes = Convert.FromBase64String(payload.Trim());
-        }
-        catch (FormatException)
-        {
-            return OperationResponse<bool[]>.Fail("PANEL_CLADDING_TOPOLOGY_MASK_BASE64_INVALID");
-        }
-        int expectedLength = TopologyHeaderLength + (bitCount + 7) / 8;
-        if (bytes.Length != expectedLength || bytes.Length < TopologyHeaderLength)
-        {
-            return OperationResponse<bool[]>.Fail("PANEL_CLADDING_TOPOLOGY_MASK_LENGTH_INVALID");
-        }
-        if (bytes[0] != TopologyPayloadVersion || bytes[1] != expectedKind)
-        {
-            return OperationResponse<bool[]>.Fail("PANEL_CLADDING_TOPOLOGY_MASK_HEADER_INVALID");
-        }
-        if (BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(2, 2)) != horizontalTrackCount ||
-            BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(4, 2)) != verticalTrackCount ||
-            BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(6, 2)) != columnCount ||
-            BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(8, 2)) != rowCount)
-        {
-            return OperationResponse<bool[]>.Fail("PANEL_CLADDING_TOPOLOGY_MASK_DIMENSIONS_MISMATCH");
-        }
-        int remainder = bitCount % 8;
-        if (remainder != 0)
-        {
-            byte unusedMask = (byte)~((1 << remainder) - 1);
-            if ((bytes[^1] & unusedMask) != 0)
-            {
-                return OperationResponse<bool[]>.Fail("PANEL_CLADDING_TOPOLOGY_MASK_PADDING_INVALID");
-            }
-        }
-        var bits = new bool[bitCount];
-        for (int index = 0; index < bitCount; index++)
-        {
-            bits[index] = (bytes[TopologyHeaderLength + index / 8] & (1 << (index % 8))) != 0;
-        }
-        return OperationResponse<bool[]>.Ok(bits);
-    }
-
-    private static OperationResponse DecodeMergeRuns(
-        PanelCladdingTopologyAxis axis,
-        int trackCount,
-        int bayCount,
-        int bitBase,
-        IReadOnlyList<bool> mergeBits,
-        IReadOnlySet<PanelCladdingSegmentCoordinate> missing,
-        ICollection<PanelCladdingMergeRun> runs)
-    {
-        int junctionCount = Math.Max(0, bayCount - 1);
-        for (int track = 0; track < trackCount; track++)
-        {
-            int junction = 0;
-            while (junction < junctionCount)
-            {
-                int index = bitBase + track * junctionCount + junction;
-                if (!mergeBits[index])
-                {
-                    junction++;
-                    continue;
-                }
-                int start = junction;
-                while (junction < junctionCount && mergeBits[bitBase + track * junctionCount + junction])
-                {
-                    var first = new PanelCladdingSegmentCoordinate(axis, track, junction);
-                    var second = new PanelCladdingSegmentCoordinate(axis, track, junction + 1);
-                    if (missing.Contains(first) || missing.Contains(second))
-                    {
-                        return OperationResponse.Fail(
-                            $"PANEL_CLADDING_MERGE_MASK_CROSSES_MISSING_SEGMENT: {axis}:{track}:{junction}");
-                    }
-                    junction++;
-                }
-                runs.Add(new PanelCladdingMergeRun(axis, track, start, junction));
-            }
-        }
-        return OperationResponse.Ok();
     }
 
     private static OperationResponse<IReadOnlyList<double>> ParseOffsets(

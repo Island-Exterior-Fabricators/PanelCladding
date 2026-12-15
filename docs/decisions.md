@@ -418,7 +418,7 @@ Codes skip I and O and are never reassigned or reused, and change detection igno
 Keeping the full text on each panel means layouts still read and load when the sheet is locked or missing.
 A code without its text fails with `PANEL_FRAME_CONFIG_BACKUP_MISSING` rather than guessing.
 
-**Status:** current
+**Status:** superseded in part on 2026-12-15 by "Panel data is read only from `UD_` keys; deprecated keys have no effect": a code without its text no longer fails but reads as the full lattice with a warning; the readable text and the derived code stand
 
 ### 2026-10-23 — The naming sheet is written on save and never blocks it
 
@@ -474,7 +474,7 @@ Old models must keep loading and migrate gradually without mass-editing panels n
 A silent fallback would hide corrupt data.
 The logic key went from `CW_2.08` to `CW_2.13`, `CW_9.01` and then `UD_CLADDING_LOGIC`.
 
-**Status:** current
+**Status:** superseded on 2026-12-15 by "Panel data is read only from `UD_` keys; deprecated keys have no effect"; the `UD_` key names stand, the fallback reads and the lazy migration are gone
 
 ### 2026-10-27 — `UD_CLADDING_LOGIC` is the only cladding read source
 
@@ -486,7 +486,7 @@ A configured panel whose logic no longer fits its grid fails with `PANEL_CLADDIN
 **Why:** This was the user's decision: until the user configures cladding, loading depends only on H/V, and the plug-in must not generate or overwrite cladding data.
 The accepted cost is that hand edits to `CW_4` keys are ignored and overwritten on the next save.
 
-**Status:** current
+**Status:** current; since 2026-12-15 the one-time material read from `CW_4` for logic written before 1.2.4 is gone as well
 
 ### 2026-10-27 — Hand-filled keys belong to the user
 
@@ -918,3 +918,29 @@ Release notes are written when a release is prepared, as the operations guide de
 **Other options:** A dark red halo; caching companion edge curves; comparing the raw JSON text; one check-dot command name; placing the switch and count in the toolbar; showing an empty confirmation dialog when no other panel shares the configuration; writing a release-notes file before the release.
 
 **Status:** current
+
+### 2026-12-15 — Panel data is read only from `UD_` keys; deprecated keys have no effect
+
+**Chosen:** A panel's managed data is read only from `UD_FRAME_CONFIG`, `UD_CLADDING_LOGIC` and `UD_FRAME_ASSIGNMENTS`, plus the `CW_2.03`/`CW_2.04` offsets and the identity, hand-input and auto keys.
+The frame configuration is the readable text in `UD_FRAME_CONFIG` only; the `CW_1.08_FRAME_CONFIG` code is never used to work out a configuration, through the code registry, the `PanelCladdingEditor.FrameConfigCodes` document string or the naming sheet.
+When `UD_FRAME_CONFIG` is missing, or its text does not parse, does not fit the H/V track counts or breaks the topology invariants, the panel reads as the full lattice of its own H/V tracks with a warning (`PANEL_FRAME_CONFIG_MISSING`, `PANEL_FRAME_CONFIG_UNREADABLE`) instead of failing, and `PANEL_FRAME_CONFIG_BACKUP_MISSING` is gone.
+A panel without tracks gets no warning, because the full lattice is its only configuration.
+PCeditor shows the warning as a status notice and toast on load, PCbake, PCsyncSrf, PCsyncCrv, PCmatchSrf, PCmatchCrv, the same-type apply and PCcrvTemplate print one warning line per such panel and carry on, and PCreport lists it under the new rule A14.
+Reading never writes; the next topology write stores `UD_FRAME_CONFIG` from the configuration in use.
+The deprecated keys are one exact-name list, `PanelCladdingKeyService.DeprecatedKeys`: `CW_9.01_CLADDING_LOGIC`, `CW_9.02_FRAME_CONFIG`, `CW_2.09_FRAME_ASSIGNMENTS`, `CW_2.10_MERGE_MASK`, `CW_2.11_HIDE_MASK`, `CW_2.12_DELETE_MASK`, `CW_2.13_CLADDING_LOGIC`, `CW_1.03_CLADDING_CELLS`, `CW_2.14_CLADDING_TYPE`, `CW_2.13_CLADDING_TYPE`, `CW_1.10_CLADDING_TYPE`, `CW_4.00_CLADDING_TYPE`, `CW_4.00_CLADDING_SIGNATURE`, `Signature`, `CW_1.5D_FRAME TYPOLOGY`, `Plane`, `Config` and `AUTO_panel`.
+No command reads them as data or fallback, renames them (`PlanUserDefinedKeyMigration` is removed), deletes them during a normal write, or lets them change what it shows or writes; the editor fingerprint leaves them out, and PCsyncSrf no longer reads or deletes `CW_1.03_CLADDING_CELLS` on surfaces.
+Only PCclear deletes them and only PCreport rule A11 (now "Deprecated keys") lists them, both through `IsDeprecatedKey`, which compares the full name case-insensitively and never a number or pattern, so `CW_1.10_CAD_TYPE` or `CW_2.10_FOO` are never deprecated.
+Legacy content inside current keys is ignored too: JSON or readable text in `CW_1.08`, `CW_4` materials for logic written before 1.2.4, and assignment payloads in `CW_1.09_FRAME_TYPE`.
+Rule A09 still reports those payloads separately, because `CW_1.09` is hand input that PCclear must not delete.
+`EncodeNonDefaultTopology`, the mask decoder and the mask-only helpers are removed; `EncodeTopology` stays as the topology validator, and the mask smokes now check that masks are neither read nor deleted.
+
+**Why:** These were the owner's decisions after a real panel with code `G` and no `UD_FRAME_CONFIG` became unreadable although its H/V offsets were on the panel.
+The naming sheet is a pure output, so the panel's own `UD_` values and offsets are the only inputs, and users reuse key numbers, so only exact names are safe.
+The owner accepted that panels whose data is only in deprecated keys lose it and load as the full lattice, unconfigured cladding and no assignments.
+Text that does not fit the grid falls back with a warning, as the issue suggested, instead of failing, because no command depends on that failure and every writer stores a fresh configuration; a cladding logic that does not fit the grid still fails, as before.
+`Plane`, `Config` and `AUTO_panel` join the list because the design document already named them as legacy keys that only PCreport reported, and one list keeps PCclear and PCreport in agreement.
+Release notes are written when a release is prepared; they should say that 1.4.7 and older still read and migrate the deprecated keys.
+
+**Other options:** Looking the code up in the registry or the naming sheet (rejected by the owner); keeping the failure for text that does not fit the grid; warning also for panels without tracks; keeping `Plane`, `Config` and `AUTO_panel` out of the list; folding rule A09 into A11.
+
+**Status:** current; supersedes "`UD_` keys for plug-in payloads, migrated lazily" and, in part, "Frame configuration is readable text on the panel plus a code"

@@ -20,8 +20,7 @@ internal static class LivePanelCladdingCidService
 
     internal static bool Normalize(RhinoDoc document, ObjectAttributes attributes)
     {
-        bool changed = MigrateUserDefinedKeys(attributes);
-        changed |= NormalizeRole(attributes);
+        bool changed = NormalizeRole(attributes);
         changed |= LivePanelFrameConfigCodes.Normalize(document, attributes);
         IReadOnlyDictionary<string, string> text = Read(attributes);
         string? cid = PanelCladdingCidService.PanelCidWrite(text);
@@ -60,20 +59,6 @@ internal static class LivePanelCladdingCidService
             changed = true;
         }
         return changed;
-    }
-
-    internal static bool MigrateUserDefinedKeys(ObjectAttributes attributes)
-    {
-        var (deletes, writes) = PanelCladdingKeyService.PlanUserDefinedKeyMigration(Read(attributes));
-        foreach (string key in deletes)
-        {
-            attributes.DeleteUserString(key);
-        }
-        foreach ((string key, string value) in writes)
-        {
-            attributes.SetUserString(key, value);
-        }
-        return deletes.Count > 0;
     }
 
     internal static OperationResponse<IReadOnlyList<Change>> Prepare(RhinoDoc document, IEnumerable<Guid> ids)

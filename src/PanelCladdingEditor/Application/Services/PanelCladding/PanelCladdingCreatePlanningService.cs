@@ -201,16 +201,11 @@ public sealed partial class PanelCladdingCreatePlanningService
         string[] deletes = panel.UserText.Keys
             .Where(key => ResetAttributeRegex().IsMatch(key) ||
                 (staleLogic && IsCladdingLogicKey(key)) ||
-                string.Equals(key, PanelCladdingKeyService.LegacyCladdingLogicKey, StringComparison.OrdinalIgnoreCase) ||
-                PanelCladdingKeyService.IsRetiredCladdingTypeKey(key) ||
                 PanelCladdingKeyService.IsTopologyKey(key) ||
-                PanelCladdingKeyService.IsRetiredFrameKey(key) ||
                 string.Equals(key, PanelCladdingKeyService.FrameAssignmentsKey, StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(key, PanelCladdingKeyService.UnitDimensionKey, StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(key, PanelCladdingKeyService.UnitWidthKey, StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(key, PanelCladdingKeyService.UnitHeightKey, StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(key, PanelCladdingKeyService.SignatureKey, StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(key, PanelCladdingKeyService.LegacySignatureKey, StringComparison.OrdinalIgnoreCase))
+                string.Equals(key, PanelCladdingKeyService.UnitHeightKey, StringComparison.OrdinalIgnoreCase))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(key => key, StringComparer.OrdinalIgnoreCase)
             .ToArray();
@@ -265,8 +260,7 @@ public sealed partial class PanelCladdingCreatePlanningService
     }
 
     private static bool IsCladdingLogicKey(string key) =>
-        string.Equals(key, PanelCladdingKeyService.CladdingLogicKey, StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(key, PanelCladdingKeyService.LegacyUserDefinedCladdingLogicKey, StringComparison.OrdinalIgnoreCase);
+        string.Equals(key, PanelCladdingKeyService.CladdingLogicKey, StringComparison.OrdinalIgnoreCase);
 
     private static TopologyInference InferClosedTopology(
         IReadOnlyList<GuideCandidate> candidates,

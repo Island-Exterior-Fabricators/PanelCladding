@@ -101,15 +101,6 @@ public sealed class PanelCladdingCurveMatchPlanningService : IPanelCladdingMatch
                     string.Equals(
                         key,
                         PanelCladdingKeyService.FrameAssignmentsKey,
-                        StringComparison.OrdinalIgnoreCase) ||
-                    PanelCladdingKeyService.IsRetiredFrameKey(key) ||
-                    string.Equals(
-                        key,
-                        PanelCladdingKeyService.SignatureKey,
-                        StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(
-                        key,
-                        PanelCladdingKeyService.LegacySignatureKey,
                         StringComparison.OrdinalIgnoreCase))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .OrderBy(key => key, StringComparer.OrdinalIgnoreCase)

@@ -77,9 +77,10 @@ internal static class Program
             (PanelCladdingComplianceService.RoleMismatch, Messy, PanelLayer),
             (PanelCladdingComplianceService.FrameTypePayload, Messy, PanelLayer),
             (PanelCladdingComplianceService.MissingSetupKeys, Messy, PanelLayer),
-            (PanelCladdingComplianceService.LegacyKeys, Messy, PanelLayer),
+            (PanelCladdingComplianceService.DeprecatedKeys, Messy, PanelLayer),
             (PanelCladdingComplianceService.RoleCase, Messy, PanelLayer),
             (PanelCladdingComplianceService.PlaneMissing, Messy, PanelLayer),
+            (PanelCladdingComplianceService.FrameConfigMissing, Messy, PanelLayer),
             (PanelCladdingComplianceService.OrphanDependency, Orphan, StepGlass),
             (PanelCladdingComplianceService.NotTrackedOwner, ExcludedSurface, StepGlass),
             (PanelCladdingComplianceService.DuplicateDependencyCid, DupSurfaceA, StepGlass),
@@ -100,6 +101,14 @@ internal static class Program
             "The fixture must exercise every rule except the missing-root case (checked separately).");
         Require(PanelCladdingComplianceService.Rules.Select(rule => rule.Id).Distinct().Count() == PanelCladdingComplianceService.Rules.Count,
             "Rule IDs must be unique.");
+        Require(report.Issues.Single(issue => issue.Rule == PanelCladdingComplianceService.DeprecatedKeys).Detail ==
+                "AUTO_panel, Plane; remove with PCclear" &&
+                PanelCladdingComplianceService.DeprecatedKeys.Severity == PanelCladdingReportSeverity.Info,
+            "Deprecated keys are not listed by exact name as Info with the PCclear fix.");
+        Require(report.Issues.Single(issue => issue.Rule == PanelCladdingComplianceService.FrameConfigMissing).Detail
+                    .StartsWith(PanelCladdingKeyService.FrameConfigUnreadableCode, StringComparison.Ordinal) &&
+                PanelCladdingComplianceService.FrameConfigMissing.Severity == PanelCladdingReportSeverity.Warning,
+            "A frame configuration that does not match the panel's H/V offsets is not a Warning.");
         Require(report.Issues.Where(issue => issue.Rule == PanelCladdingComplianceService.MissingSetupKeys)
                 .All(issue => issue.Rule.Severity == PanelCladdingReportSeverity.Info),
             "Missing keys are not errors.");
@@ -225,7 +234,8 @@ internal static class Program
         {
             Panel(Clean, "N1-01-01", PanelLayer, "PID-ABC-N1-01-01", logic: "{\"0A\":\"GLS-001\"}"),
             Panel(Messy, "WRONG", PanelLayer, "PID-QRS-N1-01-02", cid: "CID-QRS-N1-01-02_P", role: "Child",
-                extra: new() { ["cw_1.05_lot"] = "01", [PanelCladdingKeyService.FrameTypeKey] = "{\"FRM-0\":[]}", ["Plane"] = "x", ["AUTO_panel"] = "1" },
+                extra: new() { ["cw_1.05_lot"] = "01", [PanelCladdingKeyService.FrameTypeKey] = "{\"FRM-0\":[]}", ["Plane"] = "x", ["AUTO_panel"] = "1",
+                    [PanelCladdingKeyService.FrameConfigBackupKey] = "1H 0V" },
                 remove: ["CW_7.00_BLIND_DOUBLE", PanelCladdingKeyService.PlaneKey]),
             Panel(BadUnit, "N1-01-03", PanelLayer, "PID-ABC-N1-01-03", unit: "X"),
             Panel(DupA, "N1-01-04", PanelLayer, "PID-ABC-N1-01-04"),

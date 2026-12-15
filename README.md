@@ -16,7 +16,7 @@ No MCP server, .NET SDK or administrator access is needed.
 | `PCeditor` | Opens the editor window: grid dimensions and offsets, cladding cells and materials (merge, split, assign), and the extrusion layout (merge, explode, hide, add, delete). Includes Material and Extrusion setup. |
 | `PCcrvTemplate` | Applies a full-run horizontal or vertical merge pattern to panels that have none yet. |
 | `PCmatchSrf` | Copies the grid, cladding cells and materials from a configured source panel to target panels. |
-| `PCmatchCrv` | Copies the frame configuration (segment, merge and hide masks) from a source panel to target panels with the same grid. |
+| `PCmatchCrv` | Copies the frame configuration (`UD_FRAME_CONFIG`: deleted, merged and hidden segments) from a source panel to target panels with the same grid. |
 | `PCclear` | Clears the cladding assignments of the selected panels. |
 | `PCbake` | Bakes the panels' saved settings into managed geometry. `Scope`: `Surfaces` (default), `Curves` or `All`. Surfaces and curves are overwritten from the panel's current values, created or removed to match. A panel with a problem is skipped and marked with a dot; the others still bake. |
 | `PCsyncSrf` | Reads edited cladding surfaces and material layers back into the panel. |

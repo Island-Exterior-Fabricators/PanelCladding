@@ -63,6 +63,7 @@ public sealed class PanelCladdingLayout
     public IReadOnlyList<PanelCladdingCell> Cells { get; init; } = Array.Empty<PanelCladdingCell>();
     public PanelCladdingTopologyState Topology { get; init; } = new();
     public PanelFrameAssignmentState FrameAssignments { get; init; } = new();
+    public string FrameConfigurationWarning { get; init; } = string.Empty;
     public IReadOnlyDictionary<string, string> SourceUserText { get; init; } =
         new Dictionary<string, string>();
     public PanelPreviewGeometry Preview { get; init; } = new();
@@ -81,7 +82,10 @@ public sealed class PanelCladdingKeySet
     public PanelCladdingTopologyState Topology { get; init; } = new();
     public PanelFrameAssignmentState FrameAssignments { get; init; } = new();
     public bool CladdingConfigured { get; init; }
+    public string FrameConfigurationWarning { get; init; } = string.Empty;
 }
+
+public sealed record PanelFrameConfigurationRead(PanelCladdingTopologyState Topology, string Warning);
 
 public enum PanelCladdingTopologyAxis
 {
@@ -611,7 +615,6 @@ public sealed class PanelCladdingSurfaceSyncSurfaceSnapshot
     public string LayerPath { get; init; } = string.Empty;
     public string CladdingValue { get; init; } = string.Empty;
     public string CoverageValue { get; init; } = string.Empty;
-    public string LegacyCoverageValue { get; init; } = string.Empty;
     public IReadOnlyList<string> CoveredCellLabels { get; init; } = Array.Empty<string>();
 }
 

@@ -9,7 +9,6 @@ public sealed class PanelCladdingComplianceService
     private const string CladdingUserTextKey = "Cladding";
     private static readonly string[] RetiredRootLayers =
         ["01_CW Panels", "02_CW Extrusions", "03_Material Surfaces (STEP)", "04_STEP Surfaces"];
-    private static readonly string[] OtherLegacyKeys = ["Plane", "Config", "AUTO_panel"];
     private static readonly string[] UnitTypes =
     [
         PanelCladdingCidService.CurvedUnitType, PanelCladdingCidService.FlatUnitType,
@@ -51,12 +50,14 @@ public sealed class PanelCladdingComplianceService
         PanelCladdingReportSeverity.Warning, "Replace CW_1.09_FRAME_TYPE with the hand-entered frame type.");
     public static readonly PanelCladdingReportRule MissingSetupKeys = Attribute("A10", "Setup keys missing",
         PanelCladdingReportSeverity.Info, "Run PCpid to add blank placeholders.");
-    public static readonly PanelCladdingReportRule LegacyKeys = Attribute("A11", "Legacy keys",
-        PanelCladdingReportSeverity.Info, "Migrated keys are renamed on the next panel write; the others are ignored.");
+    public static readonly PanelCladdingReportRule DeprecatedKeys = Attribute("A11", "Deprecated keys",
+        PanelCladdingReportSeverity.Info, "The plug-in ignores these keys; remove them with PCclear (Clear all other values).");
     public static readonly PanelCladdingReportRule RoleCase = Attribute("A12", "Role not lowercase",
         PanelCladdingReportSeverity.Info, "Any command that writes the panel lowercases it.");
     public static readonly PanelCladdingReportRule PlaneMissing = Attribute("A13", "UD_PLANE missing or unreadable",
         PanelCladdingReportSeverity.Info, "Reopen the model; auto attributes refresh it.");
+    public static readonly PanelCladdingReportRule FrameConfigMissing = Attribute("A14", "UD_FRAME_CONFIG missing or unreadable",
+        PanelCladdingReportSeverity.Warning, "The panel is read as the full H/V lattice; set its frame configuration in PCeditor and save, or rerun PCcreate.");
 
     public static readonly PanelCladdingReportRule OrphanDependency = Dependency("D01", "No owner panel",
         PanelCladdingReportSeverity.Warning, "Delete it, or fix its PID and CID so that a tracked panel owns it.");
@@ -76,7 +77,7 @@ public sealed class PanelCladdingComplianceService
         ProjectRootMissing, RetiredLayerTree, PanelWithoutTypeLayer, NearStandardName, StepFamilyMismatch,
         CurveLayerWithoutPanelLayer, NotTrackedLayer,
         KeyCaseDuplicate, DuplicateCid, UnreadableData, PidFormat, CidMismatch, NameMismatch, UnitTypeInvalid,
-        RoleMismatch, FrameTypePayload, MissingSetupKeys, LegacyKeys, RoleCase, PlaneMissing,
+        RoleMismatch, FrameTypePayload, MissingSetupKeys, DeprecatedKeys, RoleCase, PlaneMissing, FrameConfigMissing,
         OrphanDependency, NotTrackedOwner, DuplicateDependencyCid, CladdingLayerMismatch, CurveLayerMismatch,
         PanelNotBaked
     });
@@ -310,16 +311,23 @@ public sealed class PanelCladdingComplianceService
             issues.Add(Issue(MissingSetupKeys, panel.Object, string.Join(", ", missing)));
         }
 
-        string[] legacy = text.Keys.Where(IsLegacyKey).OrderBy(key => key, StringComparer.OrdinalIgnoreCase).ToArray();
-        if (legacy.Length > 0)
+        string[] deprecated = text.Keys.Where(PanelCladdingKeyService.IsDeprecatedKey)
+            .OrderBy(key => key, StringComparer.OrdinalIgnoreCase).ToArray();
+        if (deprecated.Length > 0)
         {
-            issues.Add(Issue(LegacyKeys, panel.Object, string.Join(", ", legacy)));
+            issues.Add(Issue(DeprecatedKeys, panel.Object, $"{string.Join(", ", deprecated)}; remove with PCclear"));
         }
 
         string plane = Get(text, PanelCladdingKeyService.PlaneKey).Trim();
         if (!PanelCladdingPlaneFormat.TryParse(plane, out _))
         {
             issues.Add(Issue(PlaneMissing, panel.Object, plane.Length == 0 ? "Missing" : $"'{plane}'"));
+        }
+
+        string frameConfigWarning = _keys.FrameConfigurationWarning(text);
+        if (frameConfigWarning.Length > 0)
+        {
+            issues.Add(Issue(FrameConfigMissing, panel.Object, frameConfigWarning));
         }
     }
 
@@ -414,15 +422,6 @@ public sealed class PanelCladdingComplianceService
     private static Panel[] Owners(ILookup<string, Panel> panelsByPid, string pid, string cid) => panelsByPid[pid]
         .Where(panel => PanelCladdingCidService.IncludesDependency(panel.Pid, panel.Cid, cid))
         .ToArray();
-
-    private static bool IsLegacyKey(string key) =>
-        PanelCladdingKeyService.IsRetiredFrameKey(key) ||
-        PanelCladdingKeyService.IsRetiredCladdingTypeKey(key) ||
-        string.Equals(key, PanelCladdingKeyService.LegacyCladdingLogicKey, StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(key, PanelCladdingKeyService.LegacyUserDefinedCladdingLogicKey, StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(key, PanelCladdingKeyService.LegacyUserDefinedFrameConfigKey, StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(key, PanelCladdingKeyService.LegacySignatureKey, StringComparison.OrdinalIgnoreCase) ||
-        OtherLegacyKeys.Any(name => string.Equals(key, name, StringComparison.OrdinalIgnoreCase));
 
     private static string Pid(PanelCladdingReportObject item) =>
         Get(item.UserText, PanelCladdingSpawnPlanningService.PanelIdUserTextKey).Trim();

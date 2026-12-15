@@ -13,7 +13,8 @@ internal static class Program
     private static void Main()
     {
         var keys = new PanelCladdingKeyService();
-        PanelCladdingTopologyPayloads sourceMasks = Required(keys.EncodeTopology(
+        string sourceMasks = Required(
+            keys.EncodeFrameConfiguration(
             new PanelCladdingTopologyState
             {
                 MissingSegments =
@@ -24,7 +25,8 @@ internal static class Program
             },
             horizontalTrackCount: 2,
             verticalTrackCount: 1));
-        PanelCladdingTopologyPayloads targetMasks = Required(keys.EncodeTopology(
+        string targetMasks = Required(
+            keys.EncodeFrameConfiguration(
             new PanelCladdingTopologyState(),
             horizontalTrackCount: 2,
             verticalTrackCount: 1));
@@ -41,8 +43,8 @@ internal static class Program
         {
             [CellKey("0B")] = PanelCladdingKeyService.PersistedBlankCellValue,
             [CellKey("1C")] = PanelCladdingKeyService.PersistedBlankCellValue,
-            [PanelCladdingKeyService.TypeCodeKey] = "TARGET-TYPE-PRESERVE",
-            [PanelCladdingKeyService.SignatureKey] = "target-signature-preserve",
+            ["CW_2.14_CLADDING_TYPE"] = "TARGET-TYPE-PRESERVE",
+            ["Signature"] = "target-signature-preserve",
             ["CustomNote"] = "preserve"
         };
 
@@ -74,12 +76,11 @@ internal static class Program
         Require(applied[PanelCladdingKeyService.GetHorizontalOffsetKey(0)] == "25" &&
                 applied[PanelCladdingKeyService.GetHorizontalOffsetKey(1)] == "80" &&
                 applied[PanelCladdingKeyService.GetVerticalOffsetKey(0)] == "65" &&
-                applied[PanelCladdingKeyService.SegmentMaskKey] == targetMasks.SegmentMask &&
-                applied[PanelCladdingKeyService.MergeMaskKey] == targetMasks.MergeMask &&
-                applied[PanelCladdingKeyService.TypeCodeKey] == "TARGET-TYPE-PRESERVE" &&
-                !applied.ContainsKey(PanelCladdingKeyService.SignatureKey) &&
+                applied[PanelCladdingKeyService.FrameConfigBackupKey] == targetMasks &&
+                applied["CW_2.14_CLADDING_TYPE"] == "TARGET-TYPE-PRESERVE" &&
+                applied.ContainsKey("Signature") &&
                 applied["CustomNote"] == "preserve",
-            "PCmatchSrf changed target-owned layout, topology, type metadata, unrelated text, or retained Signature.");
+            "PCmatchSrf changed target-owned layout, topology, type metadata, unrelated text, or removed Signature.");
 
         Console.WriteLine("[OK] PCmatchSrf remaps source-collapsed regions onto target-visible 0B/1C cells.");
         Console.WriteLine("[OK] surviving blanks and parent references remain logical-cell correct.");
@@ -90,14 +91,13 @@ internal static class Program
         string horizontal0,
         string horizontal1,
         string vertical0,
-        PanelCladdingTopologyPayloads masks) =>
+        string masks) =>
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             [PanelCladdingKeyService.GetHorizontalOffsetKey(0)] = horizontal0,
             [PanelCladdingKeyService.GetHorizontalOffsetKey(1)] = horizontal1,
             [PanelCladdingKeyService.GetVerticalOffsetKey(0)] = vertical0,
-            [PanelCladdingKeyService.SegmentMaskKey] = masks.SegmentMask,
-            [PanelCladdingKeyService.MergeMaskKey] = masks.MergeMask
+            [PanelCladdingKeyService.FrameConfigBackupKey] = masks
         };
 
     private static string CellKey(string label)
