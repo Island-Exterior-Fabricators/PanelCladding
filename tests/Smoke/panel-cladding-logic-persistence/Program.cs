@@ -285,7 +285,7 @@ internal static class Program
                     [CellKey(0)] = Material
                 }
             }
-        }), "Clear cladding logic");
+        }, PanelCladdingClearOptions.Default, PanelCladdingOutputSettings.Off), "Clear cladding logic");
         Require(clear.Panels.Single().UserTextDeletes.Contains(
                 PanelCladdingKeyService.CladdingLogicKey,
                 StringComparer.OrdinalIgnoreCase),

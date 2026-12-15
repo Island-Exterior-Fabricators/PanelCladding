@@ -1,6 +1,7 @@
 extern alias rhinocommon;
 
 using System.Runtime.InteropServices;
+using System.Windows.Interop;
 using PanelCladdingEditor.Application.Interfaces;
 using PanelCladdingEditor.Application.Services.PanelCladding;
 using PanelCladdingEditor.Contracts.Responses;
@@ -10,6 +11,7 @@ using Brep = rhinocommon::Rhino.Geometry.Brep;
 using GetObject = rhinocommon::Rhino.Input.Custom.GetObject;
 using GetResult = rhinocommon::Rhino.Input.GetResult;
 using ObjectType = rhinocommon::Rhino.DocObjects.ObjectType;
+using OptionToggle = rhinocommon::Rhino.Input.Custom.OptionToggle;
 using Result = rhinocommon::Rhino.Commands.Result;
 using RhinoApp = rhinocommon::Rhino.RhinoApp;
 using RhinoCommand = rhinocommon::Rhino.Commands.Command;
@@ -37,7 +39,19 @@ public sealed class PanelCladdingClearCommand : RhinoCommand
         getter.GeometryFilter = ObjectType.Brep;
         getter.GroupSelect = true;
         getter.SubObjectSelect = false;
-        GetResult selection = getter.GetMultiple(minimumNumber: 1, maximumNumber: 0);
+        bool scripted = mode == RunMode.Scripted;
+        var userDefinedValues = new OptionToggle(PanelCladdingClearOptions.Default.UserDefinedValues, "No", "Yes");
+        var offsets = new OptionToggle(PanelCladdingClearOptions.Default.Offsets, "No", "Yes");
+        if (scripted)
+        {
+            getter.AddOptionToggle("UD", ref userDefinedValues);
+            getter.AddOptionToggle("HV", ref offsets);
+        }
+        GetResult selection;
+        while ((selection = getter.GetMultiple(minimumNumber: 1, maximumNumber: 0)) == GetResult.Option)
+        {
+            getter.EnablePreSelect(enable: false, ignoreUnacceptablePreselectedObjects: true);
+        }
         if (selection != GetResult.Object)
         {
             RhinoApp.WriteLine("Panel cladding clear selection cancelled.");
@@ -56,10 +70,32 @@ public sealed class PanelCladdingClearCommand : RhinoCommand
             return Result.Failure;
         }
 
+        PanelCladdingClearOptions options;
+        if (scripted)
+        {
+            options = new PanelCladdingClearOptions(userDefinedValues.CurrentValue, offsets.CurrentValue).Effective;
+        }
+        else
+        {
+            var dialog = new ClearOptionsDialog(PanelCladdingClearOptions.Default);
+            new WindowInteropHelper(dialog) { Owner = RhinoApp.MainWindowHandle() };
+            if (dialog.ShowDialog() != true)
+            {
+                RhinoApp.WriteLine("PCclear cancelled; no panel changed.");
+                return Result.Cancel;
+            }
+            options = dialog.Options;
+        }
+        if (options.IsEmpty)
+        {
+            RhinoApp.WriteLine("PCclear: nothing ticked; no panel changed.");
+            return Result.Nothing;
+        }
+
         var keys = new PanelCladdingKeyService();
         var planning = new PanelCladdingClearPlanningService(keys);
         ILivePanelCladdingClearService clear = new LivePanelCladdingClearService(planning);
-        OperationResponse<PanelCladdingClearResult> response = clear.Clear(doc.Path, objectIds);
+        OperationResponse<PanelCladdingClearResult> response = clear.Clear(doc.Path, objectIds, options);
         if (!response.Success || response.Data is null)
         {
             RhinoApp.WriteLine(response.Message);
@@ -67,7 +103,7 @@ public sealed class PanelCladdingClearCommand : RhinoCommand
         }
 
         RhinoApp.WriteLine(
-            $"PCclear removed {response.Data.RemovedKeyCount} cladding key(s) " +
+            $"PCclear cleared {options.Describe()}: removed {response.Data.RemovedKeyCount} key(s) " +
             $"from {response.Data.UpdatedObjectIds.Count} of {response.Data.SelectedObjectIds.Count} selected panel(s).");
         PanelCladdingCheckReport.Write(response.Data.Issues);
         return Result.Success;

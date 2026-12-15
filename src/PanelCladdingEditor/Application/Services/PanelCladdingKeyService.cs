@@ -207,19 +207,12 @@ public sealed partial class PanelCladdingKeyService
         return !string.IsNullOrWhiteSpace(value) && CellLabelRegex().IsMatch(value.Trim());
     }
 
-    public bool IsClearableCladdingAssignmentKey(string key)
-    {
-        if (string.IsNullOrWhiteSpace(key))
-        {
-            return false;
-        }
+    public static IReadOnlyList<string> UserDefinedValueKeys { get; } =
+        Array.AsReadOnly(new[] { CladdingLogicKey, FrameConfigBackupKey, FrameAssignmentsKey });
 
-        return CladdingCellRegex().IsMatch(key) ||
-            string.Equals(key, CladdingLogicKey, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(key, FrameAssignmentsKey, StringComparison.OrdinalIgnoreCase) ||
-            IsTopologyKey(key) ||
-            IsDeprecatedKey(key);
-    }
+    public static bool IsClearableUserDefinedKey(string? key) =>
+        key is not null &&
+        (UserDefinedValueKeys.Contains(key, StringComparer.OrdinalIgnoreCase) || IsDeprecatedKey(key));
 
     public bool IsCladdingCellKey(string key)
     {
@@ -231,6 +224,9 @@ public sealed partial class PanelCladdingKeyService
         return !string.IsNullOrWhiteSpace(key) &&
             (HorizontalOffsetRegex().IsMatch(key) || VerticalOffsetRegex().IsMatch(key));
     }
+
+    public static bool IsHorizontalOffsetKey(string? key) =>
+        key is not null && HorizontalOffsetRegex().IsMatch(key);
 
     public static bool IsTopologyKey(string key) =>
         string.Equals(key, FrameConfigKey, StringComparison.OrdinalIgnoreCase) ||

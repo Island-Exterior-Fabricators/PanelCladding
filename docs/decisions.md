@@ -984,3 +984,25 @@ Release notes are written when a release is prepared; they should say that old c
 **Other options:** Keeping the project root in the curve path (`Reference::Curves - STEP::<root>::…`); moving or deleting the old curves on the next PCbake (rejected by the owner); routing a panel directly on `Surfaces - PNL` to the `Curves - STEP` root; one PCreport issue per old curve.
 
 **Status:** current; supersedes in part "Project layer standard"
+
+### 2026-12-15 — PCclear asks what to clear: the `UD_` values by default, the H&V offsets on request
+
+**Chosen:** After the panel selection PCclear opens a dialog in the PCauto style with two options, and every run starts with the defaults, which are not stored.
+"Clear all other values (UD)", ticked by default, deletes `UD_CLADDING_LOGIC`, `UD_FRAME_CONFIG` and `UD_FRAME_ASSIGNMENTS` (`PanelCladdingKeyService.UserDefinedValueKeys`) and every deprecated key, through `IsClearableUserDefinedKey`, which compares exact names only.
+"Clear H&V", unticked by default, deletes the `CW_2.03` / `CW_2.04` offsets (`IsOffsetKey`), and ticking it ticks and locks the UD option with a note, because the UD values no longer fit the grid without the offsets.
+Cancel, or Clear with nothing ticked, writes nothing; a scripted `-_PCclear` takes `UD=Yes|No` and `HV=Yes|No` as command-line options during the selection instead of the dialog.
+PCclear no longer deletes `CW_4.<cc>_CLADDING_<c><R>` or `CW_1.08_FRAME_CONFIG`.
+While a PCauto output switch is on, the same write refreshes its keys from the cleared state: blank `CW_4` keys for every cell of the remaining grid (other cell keys deleted), and the `CW_1.08` code of the remaining grid's full lattice through `LivePanelFrameConfigCodes.WriteCode`; while it is off, the retention step keeps them exactly as they were.
+`IsClearableCladdingAssignmentKey` and its cell-key regex are removed from PCclear.
+No `UD_` key describes only the offsets: `UD_OFFSET_CUSTOM` is not a plug-in key, so it stays like any user key.
+`UD_FRAME_CONFIG` is deleted rather than reset, so a cleared panel that keeps its offsets loads as the full lattice of its tracks with the "`UD_FRAME_CONFIG` missing" notice (PCreport A14) until its next extrusion save.
+
+**Why:** These were the owner's requirements in the issue, including deleting all three `UD_` values and making PCclear the only command that removes deprecated keys.
+Exact-name sets per option keep users' keys that only share a number with a deprecated key, and keep the option groups easy to read in code and documents.
+Refreshing the outputs in the planner and coding `CW_1.08` with the shared registry writer makes PCclear behave like every other writer while a switch is on, and the existing retention step already guarantees that nothing changes while it is off.
+Command-line options follow Rhino's convention for dash-prefixed commands at little cost, because the selection getter already exists.
+Release notes are written when a release is prepared; they should describe the dialog, its defaults and that `CW_4` and `CW_1.08` are no longer deleted by PCclear.
+
+**Other options:** Resetting `UD_FRAME_CONFIG` to the plain full lattice instead of deleting it (no notice afterwards, but not what the owner asked for); storing the last choice per document; a separate option for deprecated keys; skipping the command-line options.
+
+**Status:** current
