@@ -26,13 +26,13 @@ Selecting only configured panels succeeds without changes.
 A one-row/one-column case with no applicable run remains mask-free.
 Surface commands operate only on cladding Breps; curve commands operate only on extrusion curves.
 
-While `PCeditor` is open, the Rhino viewport outlines the edited panel in red and every other panel of the same type in a thinner cyan.
+Since 1.4.7, while `PCeditor` is open, the Rhino viewport outlines the edited panel in red and every other panel of the same type in a thinner cyan.
 The same type follows the editor's view: in Cladding view it is the panels whose `UD_CLADDING_LOGIC` has the same cells, materials and ownership (compared as parsed cells, so key order, spacing and case do not matter, and `CW_9.01` logic is read too); in Extrusion view it is the panels with the same `CW_1.08_FRAME_CONFIG` code.
 Every panel in the project's `Surfaces - PNL` tree counts, except `Not in Scope` and `By Others` layers; a panel without cladding logic or without a code has no same-type panels in that view.
 The groups come from the values stored on the edited panel when the editor opened or last saved, not from unsaved edits, and the count shows on the canvas (for example `12 same cladding`).
 Hidden panels and panels not active in a viewport are not outlined; closing the editor removes every outline.
 
-The **Apply to same type** switch on the canvas is off every time the editor opens.
+The **Apply to same type** switch on the canvas (1.4.7) is off every time the editor opens.
 With it off, the three save buttons behave as before.
 With it on, each save first asks for confirmation and lists what else will change: Save Cladding applies the cladding to the same-cladding panels, Save Extrusions applies the frame configuration to the same-extrusion panels, and Save Both does both; Cancel saves nothing.
 The other panels keep their own dimensions and offsets: they receive `UD_CLADDING_LOGIC` and the `CW_4` cell keys as `PCmatchSrf` writes them, or `UD_FRAME_CONFIG`, its `CW_1.08_FRAME_CONFIG` code and `UD_FRAME_ASSIGNMENTS` as `PCmatchCrv` writes them.
@@ -88,7 +88,7 @@ PCpid reserves Definition A, moving existing definitions down (adding `E`, `F`, 
 The former JSON frame configuration and `flat`/`corner_parent`/`corner_child` values must be migrated.
 
 Since 1.2.3 the plug-in keeps these values current on every panel of `<PROJECT>-IEF-Wireframe::Surfaces - PNL` and its sublayers (it replaces the AutoATT script; the `AUTO_panel=1` mark is no longer needed and is left as it is).
-Every value except `UD_PLANE` is off by default (only the weight was off by default from 1.4.5), and `PCauto` switches single values on or off (below):
+Every value except `UD_PLANE` is off by default since 1.4.7 (1.4.5 and 1.4.6 switched off only the weight), and `PCauto` switches single values on or off (below):
 
 | Attribute | Value (90 × 305 in panel, `CW_6.01_PSF` = 85) |
 | --- | --- |
@@ -104,7 +104,7 @@ Curved panels use their best-fit plane.
 A stored value that describes the same frame (origin within the document tolerance, same axes) is kept as written.
 
 Width and height are the same measurement `PCeditor` and `PCsyncSrf` use.
-They are measured from the trimmed Brep boundary along the panel's own width and height directions, and a value within 0.001 in of a 1/32 in step is set to that step, so modelling noise such as `106.49988` or `120.00002` is stored as `106.50000` or `120.00000`.
+Since 1.4.7 they are measured from the trimmed Brep boundary along the panel's own width and height directions, and a value within 0.001 in of a 1/32 in step is set to that step, so modelling noise such as `106.49988` or `120.00002` is stored as `106.50000` or `120.00000`.
 Values farther than 0.001 in from the grid, such as `171.37037`, are kept as measured.
 Values refresh after a panel is added, copied, edited or moved onto the branch, after `CW_6.01` changes, and for all panels when a model opens (which marks the model modified if any value changed).
 The refresh runs when no command is active and is not a separate Undo step; Undo restores the previous values.
@@ -118,7 +118,7 @@ After Save the plug-in refreshes the values that are on, on every panel, when th
 The switches apply only to this background refresh: `PCcreate`, `PCpid`, `PCsyncSrf`, `PCsyncCrv` and the `PCeditor` save still write the width, height and dimension they measure.
 `PCreport` checks the grid offsets against the stored width and height, so a hand-filled size that differs from the panel can show up there as unreadable data.
 Plug-in versions before `PCauto` ignore the string and refresh every value.
-Versions 1.4.3 and 1.4.4 read a saved choice as 1.4.5 does, `none` included, but still refresh the weight in a model without the string.
+Versions 1.4.3 and 1.4.4 read a saved choice as 1.4.5 does, `none` included, but still refresh the weight in a model without the string; versions 1.4.5 and 1.4.6 refresh every value except the weight there.
 
 Every save of the project's main model, `<PROJECT> - Wireframe.3dm` (the whole file name, any case), updates the code tables in the PNL sheet.
 Since 1.2.1 other models of the project, such as `XYZ - Wireframe_STN.3dm` or a copy like `ABC - Wireframe - v2.3dm`, never write the sheet: they read its format and reserved Frame-Config codes, and print once per session that only the main model updates it.
