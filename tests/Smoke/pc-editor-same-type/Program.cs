@@ -33,7 +33,7 @@ internal static class Program
         VerifyWindow();
         VerifyLiveSourceContract();
         Console.WriteLine("[OK] Same cladding compares the parsed cell map and regions, not the JSON text; deprecated CW_9.01 logic is ignored.");
-        Console.WriteLine("[OK] Same extrusion compares the CW_1.08_FRAME_CONFIG code; panels without logic or code have no group.");
+        Console.WriteLine("[OK] Same extrusion compares the UD_FRAME_CONFIG configuration, written CW_1.08 codes or not; panels without logic or configuration have no group.");
         Console.WriteLine("[OK] The scope of a save selects the groups; a changed H/V count blocks batch apply.");
         Console.WriteLine("[OK] PCeditor outlines the edited panel and sends the current view's group as companions; switching views swaps the group.");
         Console.WriteLine("[OK] The Apply to same type switch is off on open, confirms before saving, cancel writes nothing, and offers this panel only on a grid change.");
@@ -64,9 +64,12 @@ internal static class Program
                 service.CladdingSignature(Text((PanelCladdingKeyService.CladdingLogicKey, " "))) == string.Empty &&
                 service.CladdingSignature(Text((PanelCladdingKeyService.CladdingLogicKey, "{not json"))) == string.Empty,
             "An unconfigured or unreadable panel has a cladding signature.");
-        Require(PanelCladdingSameTypeService.FrameConfigCode(Text((PanelCladdingKeyService.FrameConfigKey, " aa "))) == "AA" &&
-                PanelCladdingSameTypeService.FrameConfigCode(Text((PanelCladdingKeyService.FrameConfigKey, " "))) == string.Empty,
-            "The frame-config code is not trimmed and compared case-insensitively.");
+        Require(service.FrameConfigSignature(Framed(FrameConfig)) == FrameConfig &&
+                service.FrameConfigSignature(Framed(FrameConfig, (PanelCladdingKeyService.FrameConfigKey, "AA"))) ==
+                service.FrameConfigSignature(Framed(FrameConfig, (PanelCladdingKeyService.FrameConfigKey, "ZZ"))) &&
+                service.FrameConfigSignature(Text((PanelCladdingKeyService.FrameConfigKey, "AA"))) == string.Empty &&
+                service.FrameConfigSignature(Framed("not a configuration")) == string.Empty,
+            "Same extrusion must compare the UD_FRAME_CONFIG configuration whatever CW_1.08 holds.");
     }
 
     private static void VerifyGroups()
@@ -228,23 +231,37 @@ internal static class Program
         }
     }
 
-    private static Dictionary<string, string> SourceUserText() => Text(
-        (PanelCladdingKeyService.CladdingLogicKey, Logic),
-        (PanelCladdingKeyService.FrameConfigKey, "AA"));
+    private const string FrameConfig = "1H 1V";
+
+    private static readonly (string Key, string Value)[] Offsets =
+    [
+        (PanelCladdingKeyService.GetHorizontalOffsetKey(0), "50"),
+        (PanelCladdingKeyService.GetVerticalOffsetKey(0), "40")
+    ];
+
+    private static Dictionary<string, string> Framed(string frameConfig, params (string Key, string Value)[] entries) =>
+        Text(Offsets.Append((PanelCladdingKeyService.FrameConfigBackupKey, frameConfig)).Concat(entries).ToArray());
+
+    private static Dictionary<string, string> SourceUserText() => Framed(
+        FrameConfig,
+        (PanelCladdingKeyService.CladdingLogicKey, Logic));
 
     private static IReadOnlyList<PanelSameTypeCandidate> Candidates() =>
     [
         Candidate(Source, SourceUserText()),
-        Candidate(BothGroups, Text(
+        Candidate(BothGroups, Framed(
+            FrameConfig,
             (PanelCladdingKeyService.CladdingLogicKey, "{\"1B\":\"\",\"1A\":\"GL-02\",\"0B\":\"0A\",\"0A\":\"AL-01\"}"),
             (PanelCladdingKeyService.FrameConfigKey, "AA"))),
-        Candidate(LegacyCladding, Text(
+        Candidate(LegacyCladding, Framed(
+            "1H 1V | delete A0",
             (PanelCladdingKeyService.CladdingLogicKey, Logic),
             ("CW_9.01_CLADDING_LOGIC", "{\"0A\":\"XX-99\",\"0B\":\"\",\"1A\":\"\",\"1B\":\"\"}"),
-            (PanelCladdingKeyService.FrameConfigKey, "AB"))),
-        Candidate(SameCodeOnly, Text(
+            (PanelCladdingKeyService.FrameConfigKey, "AA"))),
+        Candidate(SameCodeOnly, Framed(
+            FrameConfig,
             (PanelCladdingKeyService.CladdingLogicKey, "{\"0A\":\"AL-02\",\"0B\":\"0A\",\"1A\":\"GL-02\",\"1B\":\"\"}"),
-            (PanelCladdingKeyService.FrameConfigKey, " aa "))),
+            (PanelCladdingKeyService.FrameConfigKey, "ZZ"))),
         Candidate(LockedCladding, Text((PanelCladdingKeyService.CladdingLogicKey, Logic)), editable: false),
         Candidate(Unconfigured, Text()),
         Candidate(OtherPartition, Text(

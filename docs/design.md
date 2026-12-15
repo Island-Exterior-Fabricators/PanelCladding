@@ -80,8 +80,8 @@ Key numbers were reused across versions, so always match exact key names (for ex
 | `CW_1.05_LOT`, `CW_1.07_WALL_TYPE` | Hand input, inherited | Copied to dependencies; both required to bake surfaces (`PANEL_CLADDING_LOT_NUMBER_REQUIRED`, `..._WALL_TYPE_REQUIRED`) | `Svc/PanelCladdingSpawnPlanningService.cs` |
 | `CW_1.09_FRAME_TYPE`, `CW_6.01_PSF` | Hand input | Frame type is read only by the naming sync; PSF feeds the weight | `Live/LivePanelNamingConventionSync.cs`, `Svc/PanelCladdingAutoAttributeService.cs` |
 | `CW_1.03_ELEVATION`, `CW_1.04_LEVEL` | PCpid output | Elevation `N1`, `E2`…; level two digits relative to the first-floor row (`01`, `00`, `-01`) | `Domain/PanelCladdingPidModels.cs` |
-| `CW_4.<cc>_CLADDING_<c><R>` | Output only | One key per logical-cell representative, e.g. `CW_4.01_CLADDING_1A`; blank stored as one space. Never read | `PanelCladdingKeyService.GetCellKey`, `PanelCladdingSaveService.cs` |
-| `CW_1.08_FRAME_CONFIG` | Derived code | Code for the `UD_FRAME_CONFIG` text in the project's Frame-Config format (default `AA`); never read to work out a configuration | `Live/LivePanelFrameConfigCodes.cs` |
+| `CW_4.<cc>_CLADDING_<c><R>` | Output only, PCauto switch "Cladding cell keys", off by default | One key per logical-cell representative, e.g. `CW_4.01_CLADDING_1A`, its material from `UD_CLADDING_LOGIC`; blank stored as one space. Written by the cladding writers only while the switch is on; otherwise no write adds, changes or deletes one. Never read | `PanelCladdingKeyService.GetCellKey`, `PanelCladdingSaveService.cs`, `Svc/PanelCladdingOutputSettings.cs` |
+| `CW_1.08_FRAME_CONFIG` | Output only, PCauto switch "Naming convention sync", off by default | Code for the `UD_FRAME_CONFIG` text in the project's Frame-Config format (default `AA`), written by every normalized write only while the switch is on; otherwise left exactly as it is. Never read to work out a configuration or a grouping | `Live/LivePanelFrameConfigCodes.cs`, `Svc/PanelCladdingOutputSettings.cs` |
 | `CW_2.00_UNIT_DIMENSION`, `CW_2.01_UNIT_WIDTH`, `CW_2.02_UNIT_HEIGHT`, `CW_2.07_UNIT_AREA`, `CW_6.02_UNIT_WEIGHT` | Derived (auto) | `<w>x<h>` and `F5` model units, each measured from the trimmed Brep and snapped to the nearest 1/32 inch when within 0.001 inch of it (kept as measured otherwise); area `F3` + ` sqf`; weight = PSF leading number × area, `F3`, or `" "` without PSF | `Svc/PanelCladdingAutoAttributeService.cs`, `Svc/PanelDimensionSnapping.cs` |
 | `UD_PLANE` | Derived, read by all | `{ox, oy, oz};{xx,xy,xz};{yx,yy,yz}`, 6 decimals: Z out of the facade, Y world-up in plane, X = Y×Z, origin lower-left. Kept current by the auto attributes; every command reads the stored frame first so all share one frame | `Svc/PanelCladdingPlaneFormat.cs`, `Infrastructure/Rhino/LivePanelPlane.cs` |
 | Object name | Derived | `ShortName(CID)`: the CID without `CID-<CODE>-`, e.g. `N2-05-05_C` | `PanelCladdingCidService.ShortName` |
@@ -100,7 +100,7 @@ Legacy content inside current keys is ignored the same way: JSON or readable tex
   When it is missing or blank, or does not parse, fit the H/V track counts or pass the topology invariants, the panel is the full lattice of its own H/V tracks (nothing deleted, merged or hidden) and the read carries a warning (`PANEL_FRAME_CONFIG_MISSING`, `PANEL_FRAME_CONFIG_UNREADABLE`) instead of failing; a panel without tracks has no warning, because the full lattice is its only configuration.
   `PanelCladdingKeySet.FrameConfigurationWarning` and `PanelCladdingLayout.FrameConfigurationWarning` carry it to PCeditor (a status notice and toast on load), to `LivePanelFrameConfigNotice` (one command-line warning per panel in PCbake, PCsyncSrf, PCsyncCrv, PCmatchSrf, PCmatchCrv, the same-type apply and PCcrvTemplate, which carry on with the full lattice) and to PCreport rule A14 (`FrameConfigurationWarning`).
   Reading never writes; the next write of the topology stores `UD_FRAME_CONFIG` from the configuration in use.
-- Writers (save, PCcreate, PCmatchCrv, PCcrvTemplate, PCsync) write only `UD_FRAME_CONFIG` (`EncodeFrameConfigurationUserText`); the code in `CW_1.08` is derived at write time (below), and deprecated keys are left as they are.
+- Writers (save, PCcreate, PCmatchCrv, PCcrvTemplate, PCsync) write only `UD_FRAME_CONFIG` (`EncodeFrameConfigurationUserText`); the code in `CW_1.08` is derived at write time only with naming convention sync on (below), and deprecated keys are left as they are.
 - Retired cladding type and signature generation is suspended: no writer writes those keys; `PanelCladdingTypeSignatureService` and the workbook `_CLADDING_INDEX` sheets are dormant.
 
 ### Document-level strings
@@ -111,6 +111,8 @@ Legacy content inside current keys is ignored the same way: JSON or readable tex
 | `PanelCladdingEditor.FrameConfigCodes` | JSON registry of frame-config code ↔ text | `Live/LivePanelFrameConfigCodes.cs` |
 | `PanelCladdingEditor.PNLFormat` | Mirror of the project's PNL format | `Live/LivePanelNamingFormat.cs` |
 | `PanelCladdingEditor.NamingConventionPath` | Optional override of the naming sheet path | `Live/LivePanelNamingConventionSync.cs` |
+| `PanelCladdingEditor.NamingConventionSync` | PCauto output switch: `on` writes `CW_1.08_FRAME_CONFIG` and the naming sheet; anything else or absent is off | `Svc/PanelCladdingOutputSettings.cs`, `Live/LivePanelOutputSettings.cs` |
+| `PanelCladdingEditor.CladdingCellKeys` | PCauto output switch: `on` writes the `CW_4.<cc>_CLADDING_<c><R>` keys; anything else or absent is off | `Svc/PanelCladdingOutputSettings.cs`, `Live/LivePanelOutputSettings.cs` |
 | `PanelCladdingEditor.AutoAttributesOff` | Auto keys switched off by PCauto, `; `-separated in key order, or `none` for all on; absent means every switchable key is off (`Default`) | `Svc/PanelCladdingAutoAttributeSettings.cs`, `Live/LivePanelAutoAttributes.cs` |
 
 ## Grid and topology model
@@ -208,13 +210,14 @@ Managed objects are generated from panel attributes by PCbake and read back by P
   Only the auto attributes still cover excluded panel layers (`IsPanelBranchPath`).
 - **Retired trees** (`01_CW Panels`, `02_CW Extrusions`, `03_Material Surfaces (STEP)`, `04_STEP Surfaces`) are not recognized; only PCreport names them (`Svc/PanelCladdingComplianceService.cs`).
 - **PNL format** (`Svc/PanelNamingFormat.cs`): per segment (Wall-Type, Frame-Config, Frame-Type, Cladding, Definition) one token of `AA`, `A`, `A1`, `01`, `001`; letters exclude I and O; Definition is always `01`.
-  PCtemplatePNL records it in the workbook custom property `PanelCladdingEditor.PNLFormat` (`Infrastructure/File/OpenXmlPanelNamingTemplate.cs`); without one the legacy format applies.
-- **Frame-config codes** (`Svc/PanelFrameConfigCodeRegistry.cs`, `Live/LivePanelFrameConfigCodes.cs`): per document, seeded from the sheet's Frame-Config rows, the stored registry and panels that already carry a code with its text.
-  Codes are never reassigned; `AA`/`A1` codes group by H/V count (first letter).
+  PCtemplatePNL records it in the workbook custom property `PanelCladdingEditor.PNLFormat` (`Infrastructure/File/OpenXmlPanelNamingTemplate.cs`) and in the document string of the same name; a model reads only the document string (`Live/LivePanelNamingFormat.cs`), and without one the legacy format applies.
+- **Frame-config codes** (`Svc/PanelFrameConfigCodeRegistry.cs`, `Live/LivePanelFrameConfigCodes.cs`): per document, built from the model only: the stored registry and panels that already carry a code with its readable `UD_FRAME_CONFIG`.
+  Codes are assigned only while naming convention sync is on, never reassigned or reused; `AA`/`A1` codes group by H/V count (first letter).
   A code in another format on a model without a recorded format is left as it is and reported.
-- **Naming-convention sync** (`Live/LivePanelNamingConventionSync.cs`): on `EndSaveDocument` of a real `.3dm` save (not export-selected or autosave).
+- **Naming-convention sync** (`Live/LivePanelNamingConventionSync.cs`): only with the PCauto switch "Naming convention sync" on, on `EndSaveDocument` of a real `.3dm` save (not export-selected or autosave) of the main model `<CODE> - Wireframe.3dm` (whole name, any case; `PanelCladdingProjectService.IsMainModelPath`).
   The sheet is `<CODE> - Naming Convention.xlsx` beside the model unless the document string overrides it.
-  Every model reads it (format and reserved codes); only the main model `<CODE> - Wireframe.3dm` (whole name, any case; `PanelCladdingProjectService.IsMainModelPath`) writes it.
+  No other path reads it: not for the PNL format, codes or decoding; with the switch off a missing, locked or malformed sheet causes no message, and secondary models never open it.
+  The writer opens it to update it in place; sheet rows never change the model's codes: a Frame-Config row the model does not know is kept, and a row that disagrees with the model is reported and left as it is, as is a recorded PNL format that differs from the model's.
   It writes sheet `PNL` only: the Unit-Type, Wall-Type, Frame-Config and Frame-Type tables located by their row-12 titles (codes from row 13) and the Job Code cells under the row-7 header (`Infrastructure/File/OpenXmlPanelNamingConventionWorkbook.cs`).
   Codes keep their rows, written descriptions are never changed, only the struck state of unused rows changes, new codes go below.
   Usage comes from non-excluded, non-reference panels.
@@ -229,7 +232,7 @@ Managed objects are generated from panel attributes by PCbake and read back by P
    Width and height are the extent of the trimmed Brep outer loops along the frame's X and Y axes, snapped by `PanelDimensionSnapping`; only a Brep without usable outer loops falls back to the render-mesh extent, which is still snapped.
 3. **Plan**: a pure `Svc/` planner validates the whole batch and returns writes/deletes.
    Nothing is mutated when any panel fails (PCcreate, PCsync and PCbake instead report per-panel issues, skip those panels and select them; PCbake also marks them with dots).
-4. **Prepare**: proposed `ObjectAttributes` are duplicates of the originals with the plan applied, then `LivePanelCladdingCidService.Normalize`: lowercase the role, write canonical `UD_FRAME_CONFIG` and its `CW_1.08` code, rewrite the panel CID and name.
+4. **Prepare**: proposed `ObjectAttributes` are duplicates of the originals with the plan applied, then `LivePanelCladdingCidService.Normalize`: put back every output key whose PCauto switch is off exactly as it was (`LivePanelOutputSettings.Retain`, also used by PCclear), lowercase the role, write canonical `UD_FRAME_CONFIG` and, with naming convention sync on, its `CW_1.08` code, rewrite the panel CID and name.
    The editor save, PCcreate, PCmatchSrf/Crv, PCsync and PCbake (source panels) normalize fully; PCcrvTemplate applies only the frame-config code; PCpid writes identity itself; PCclear only deletes.
 5. **Apply** in one Undo record named for the operation (`BeginUndoRecord`/`EndUndoRecord`), e.g. "Save Panel Cladding Attributes", "Clear Panel Cladding", "Match Panel Cladding".
    PCbake and PCpid reuse an open command record (`CurrentUndoRecordSerialNumber`) and roll back only what they changed; when PCbake owns the record it undoes it on failure.
@@ -252,7 +255,7 @@ Registered once in `PanelCladdingEditorPlugin.OnLoad`; they are not commands.
   A document without that string uses `PanelCladdingAutoAttributeSettings.Default`, which switches off every switchable key, so only `UD_PLANE` is refreshed until someone switches keys on in PCauto.
   PCauto writes that string and queues a full scan of the document, which runs when the command ends.
 - **Naming-convention sync**, above.
-- Per-document caches (PNL format, frame-config registry) are keyed by runtime serial number and dropped on `CloseDocument`; PCtemplatePNL clears them.
+- The frame-config registry cache is keyed by runtime serial number and dropped on `CloseDocument`; PCtemplatePNL clears it.
 
 ## Model-level commands
 
@@ -269,8 +272,8 @@ Registered once in `PanelCladdingEditorPlugin.OnLoad`; they are not commands.
 | PCbake | Panels | Managed surfaces/curves (above), panel CID, point order; issue dots for skipped panels | `Live/LivePanelCladdingUpdateService.cs` |
 | PCpid | All panels in the project panel scope as context | PID, CID, elevation, level, placeholders, name, point order; selected panels only | `Svc/PanelCladdingPidPlanningService.cs`, `Live/LivePanelCladdingPidService.cs` |
 | PCreport | Whole model, read-only | Nothing; optional `.xlsx` export (`Summary`, `Issues`) | `Svc/PanelCladdingComplianceService.cs` (rules L01–L07, A01–A14, D01–D06) |
-| PCtemplatePNL | Naming sheet | Sheet layout and `PNLFormat` property; document mirror | `Infrastructure/File/OpenXmlPanelNamingTemplate.cs` |
-| PCauto | `PanelCladdingEditor.AutoAttributesOff` | That document string (`none` when every key is on; never deleted, because an absent string means the default); no panel is written by the command itself | `Svc/PanelCladdingAutoAttributeSettings.cs`, `UI/AutoAttributesDialog.xaml` |
+| PCtemplatePNL | Naming sheet | Sheet layout and `PNLFormat` property; document mirror; works whatever the naming switch | `Infrastructure/File/OpenXmlPanelNamingTemplate.cs` |
+| PCauto | `PanelCladdingEditor.AutoAttributesOff`, `PanelCladdingEditor.NamingConventionSync`, `PanelCladdingEditor.CladdingCellKeys` | Those document strings (`none` when every auto key is on; never deleted, because an absent string means the default; the output switches as `on`/`off`); turning an output switch on needs a confirmed take-over warning; no panel is written by the command itself | `Svc/PanelCladdingAutoAttributeSettings.cs`, `Svc/PanelCladdingOutputSettings.cs`, `UI/AutoAttributesDialog.xaml` |
 
 The compliance rules reuse the commands' own predicates and services, so the report and the commands agree; add a rule there when you add a document invariant.
 
@@ -288,7 +291,7 @@ The compliance rules reuse the commands' own predicates and services, so the rep
   It draws the edited panel in red and its companions, the same-type panels of the current view, in thinner cyan.
 - **Same type** (`Svc/PanelCladdingSameTypeService.cs`, `Live/LivePanelSameTypeService.cs`).
   Same cladding compares a canonical signature of the parsed cell map read by `PanelCladdingKeyService.ReadCladdingCellValues`: every cell's material and the partition of cells into regions, independent of key order, spacing, case and which cell of a region owns the material.
-  Same extrusion compares the trimmed `CW_1.08_FRAME_CONFIG` code, case ignored; a panel without logic or code has no group in that view.
+  Same extrusion compares the canonical `UD_FRAME_CONFIG` text (`PanelCladdingSameTypeService.FrameConfigSignature`), so the group is the same whether or not `CW_1.08` is written; a panel without logic, or without a readable configuration, has no group in that view.
   Candidates are every Brep in the project panel scope (`IsPanelLayerPath`), locked, hidden and reference panels included; the conduit skips panels it cannot draw, and the batch skips panels it cannot write.
   The window computes the groups from the stored values after each load and save, and again before a save with the switch on, so the preview and the targets come from the same code.
 - **Apply to same type.**

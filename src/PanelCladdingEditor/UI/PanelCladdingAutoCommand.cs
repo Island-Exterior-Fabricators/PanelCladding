@@ -26,7 +26,8 @@ public sealed class PanelCladdingAutoCommand : RhinoCommand
         }
 
         PanelCladdingAutoAttributeSettings current = LivePanelAutoAttributes.ReadSettings(doc);
-        var dialog = new AutoAttributesDialog(current);
+        PanelCladdingOutputSettings currentOutputs = LivePanelOutputSettings.Read(doc);
+        var dialog = new AutoAttributesDialog(current, currentOutputs);
         new WindowInteropHelper(dialog) { Owner = RhinoApp.MainWindowHandle() };
         if (dialog.ShowDialog() != true)
         {
@@ -35,14 +36,26 @@ public sealed class PanelCladdingAutoCommand : RhinoCommand
         }
 
         PanelCladdingAutoAttributeSettings chosen = dialog.Settings;
-        if (string.Equals(chosen.Serialize(), current.Serialize(), StringComparison.Ordinal))
+        PanelCladdingOutputSettings chosenOutputs = dialog.Outputs;
+        bool attributesChanged = !string.Equals(chosen.Serialize(), current.Serialize(), StringComparison.Ordinal);
+        bool outputsChanged = chosenOutputs != currentOutputs;
+        if (!attributesChanged && !outputsChanged)
         {
-            RhinoApp.WriteLine($"PCauto: unchanged, {chosen.Describe()}.");
+            RhinoApp.WriteLine($"PCauto: unchanged, {chosen.Describe()}; {chosenOutputs.Describe()}.");
             return Result.Nothing;
         }
 
-        LivePanelAutoAttributes.WriteSettings(doc, chosen);
-        RhinoApp.WriteLine($"PCauto: {chosen.Describe()}; panels refresh when the command ends.");
+        if (attributesChanged)
+        {
+            LivePanelAutoAttributes.WriteSettings(doc, chosen);
+            RhinoApp.WriteLine($"PCauto: {chosen.Describe()}; panels refresh when the command ends.");
+        }
+        if (outputsChanged)
+        {
+            LivePanelOutputSettings.Write(doc, chosenOutputs);
+            RhinoApp.WriteLine($"PCauto: {chosenOutputs.Describe()}; nothing is written now: panels get the keys on their next write " +
+                "and the naming convention sheet is written on the next save of the main model.");
+        }
         return Result.Success;
     }
 }

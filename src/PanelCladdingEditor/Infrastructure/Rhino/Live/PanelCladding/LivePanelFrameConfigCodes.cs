@@ -22,6 +22,10 @@ internal static class LivePanelFrameConfigCodes
         {
             return false;
         }
+        if (!LivePanelOutputSettings.Read(document).NamingConventionSync)
+        {
+            return SetCanonical(attributes, PanelCladdingKeyService.FrameConfigBackupKey, config);
+        }
         PanelFrameConfigCodeRegistry registry = ForDocument(document);
         string current = attributes.GetUserString(PanelCladdingKeyService.FrameConfigKey)?.Trim() ?? string.Empty;
         if (!LivePanelNamingFormat.IsRecorded(document) && !registry.IsCode(current) && PanelNamingFormat.LooksLikeCode(current))
@@ -42,7 +46,6 @@ internal static class LivePanelFrameConfigCodes
         if (assigned)
         {
             document.Strings.SetString(DocumentKey, registry.ToJson());
-            LivePanelNamingFormat.Mirror(document);
         }
         bool changed = SetCanonical(attributes, PanelCladdingKeyService.FrameConfigBackupKey, config);
         changed |= SetCanonical(attributes, PanelCladdingKeyService.FrameConfigKey, code.Data);
@@ -57,10 +60,6 @@ internal static class LivePanelFrameConfigCodes
             return cached;
         }
         var registry = new PanelFrameConfigCodeRegistry(token);
-        foreach ((string code, string config) in LivePanelNamingFormat.SheetFrameConfigs(document))
-        {
-            if (PanelFrameConfigFormat.IsFormatted(config)) registry.Register(code, config);
-        }
         var stored = PanelFrameConfigCodeRegistry.FromJson(document.Strings.GetValue(DocumentKey), token);
         if (!stored.Success)
         {

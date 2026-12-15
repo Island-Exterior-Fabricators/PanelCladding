@@ -88,9 +88,8 @@ public sealed class PanelCladdingTemplatePnlCommand : RhinoCommand
             return Result.Failure;
         }
         foreach (string note in applied.Data.Notes) RhinoApp.WriteLine("PCtemplatePNL: " + note);
-        LivePanelNamingFormat.ForgetAll();
+        LivePanelNamingFormat.Record(doc, format);
         LivePanelFrameConfigCodes.ForgetAll();
-        LivePanelNamingFormat.Mirror(doc);
         RhinoApp.WriteLine(applied.Data.Changed
             ? $"PCtemplatePNL: {file} now uses {format.Serialize()}."
             : $"PCtemplatePNL: {file} already uses {format.Serialize()}; nothing changed.");

@@ -125,7 +125,7 @@ public sealed class LivePanelCladdingMatchService : ILivePanelCladdingMatchServi
             ObjectAttributes original = rhinoObject.Attributes.Duplicate();
             ObjectAttributes proposed = rhinoObject.Attributes.Duplicate();
             ApplyPlannedUserText(proposed, targetPlan);
-            LivePanelCladdingCidService.Normalize(document, proposed);
+            LivePanelCladdingCidService.Normalize(document, original, proposed);
             prepared.Add(new PreparedTarget(rhinoObject, original, proposed, targetPlan));
         }
 

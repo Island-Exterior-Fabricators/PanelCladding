@@ -1,3 +1,4 @@
+using PanelCladdingEditor.Contracts.Responses;
 using PanelCladdingEditor.Domain.Models.PanelCladding;
 
 namespace PanelCladdingEditor.Application.Services.PanelCladding;
@@ -56,15 +57,14 @@ public sealed class PanelCladdingSameTypeService
             }));
     }
 
-    public static string FrameConfigCode(IReadOnlyDictionary<string, string> userText)
+    public string FrameConfigSignature(IReadOnlyDictionary<string, string> userText)
     {
         if (userText is null)
         {
             return string.Empty;
         }
-        string value = userText.FirstOrDefault(item => string.Equals(
-            item.Key, PanelCladdingKeyService.FrameConfigKey, StringComparison.OrdinalIgnoreCase)).Value ?? string.Empty;
-        return value.Trim().ToUpperInvariant();
+        OperationResponse<string> canonical = _keys.ReadCanonicalFrameConfiguration(userText);
+        return canonical.Success ? canonical.Data ?? string.Empty : string.Empty;
     }
 
     public PanelSameTypeGroups Find(
@@ -73,7 +73,7 @@ public sealed class PanelCladdingSameTypeService
         IEnumerable<PanelSameTypeCandidate> candidates)
     {
         string cladding = CladdingSignature(panelUserText);
-        string frameCode = FrameConfigCode(panelUserText);
+        string frameConfig = FrameConfigSignature(panelUserText);
         var sameCladding = new List<Guid>();
         var sameExtrusion = new List<Guid>();
         int claddingNotEditable = 0;
@@ -91,8 +91,8 @@ public sealed class PanelCladdingSameTypeService
                 sameCladding.Add(candidate.ObjectId);
                 if (!candidate.Editable) claddingNotEditable++;
             }
-            if (frameCode.Length > 0 &&
-                string.Equals(FrameConfigCode(candidate.UserText), frameCode, StringComparison.Ordinal))
+            if (frameConfig.Length > 0 &&
+                string.Equals(FrameConfigSignature(candidate.UserText), frameConfig, StringComparison.Ordinal))
             {
                 sameExtrusion.Add(candidate.ObjectId);
                 if (!candidate.Editable) extrusionNotEditable++;
@@ -102,7 +102,7 @@ public sealed class PanelCladdingSameTypeService
         {
             PanelObjectId = panelObjectId,
             CladdingSignature = cladding,
-            FrameConfigCode = frameCode,
+            FrameConfigSignature = frameConfig,
             SameCladding = sameCladding,
             SameExtrusion = sameExtrusion,
             SameCladdingNotEditable = claddingNotEditable,

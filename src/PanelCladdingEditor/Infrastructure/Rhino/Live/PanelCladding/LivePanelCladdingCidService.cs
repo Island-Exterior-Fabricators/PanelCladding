@@ -18,8 +18,9 @@ internal static class LivePanelCladdingCidService
             .ToDictionary(key => key!, key => text![key!] ?? string.Empty, StringComparer.Ordinal);
     }
 
-    internal static bool Normalize(RhinoDoc document, ObjectAttributes attributes)
+    internal static bool Normalize(RhinoDoc document, ObjectAttributes original, ObjectAttributes attributes)
     {
+        LivePanelOutputSettings.Retain(document, original, attributes);
         bool changed = NormalizeRole(attributes);
         changed |= LivePanelFrameConfigCodes.Normalize(document, attributes);
         IReadOnlyDictionary<string, string> text = Read(attributes);
@@ -72,7 +73,7 @@ internal static class LivePanelCladdingCidService
                 return OperationResponse<IReadOnlyList<Change>>.Fail($"PANEL_CLADDING_CID_PANEL_MISSING: {id:D}");
             }
             ObjectAttributes proposed = panel.Attributes.Duplicate();
-            if (Normalize(document, proposed))
+            if (Normalize(document, panel.Attributes, proposed))
             {
                 changes.Add(new Change(panel, panel.Attributes.Duplicate(), proposed));
             }
