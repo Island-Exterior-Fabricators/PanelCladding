@@ -24,7 +24,8 @@ public sealed class LivePanelCladdingClearService : ILivePanelCladdingClearServi
 
     public OperationResponse<PanelCladdingClearResult> Clear(
         string filePath,
-        IReadOnlyList<Guid> objectIds)
+        IReadOnlyList<Guid> objectIds,
+        PanelCladdingClearOptions options)
     {
         Guid[] selectedIds = (objectIds ?? Array.Empty<Guid>())
             .Where(objectId => objectId != Guid.Empty)
@@ -73,7 +74,8 @@ public sealed class LivePanelCladdingClearService : ILivePanelCladdingClearServi
         PanelCladdingClearPlan plan = new();
         if (snapshots.Count > 0)
         {
-            OperationResponse<PanelCladdingClearPlan> planned = _planning.CreatePlan(snapshots);
+            OperationResponse<PanelCladdingClearPlan> planned = _planning.CreatePlan(
+                snapshots, options, LivePanelOutputSettings.Read(document));
             if (!planned.Success || planned.Data is null)
             {
                 return OperationResponse<PanelCladdingClearResult>.Fail(planned.Message);
@@ -85,7 +87,7 @@ public sealed class LivePanelCladdingClearService : ILivePanelCladdingClearServi
         var prepared = new List<PreparedPanel>();
         foreach (PanelCladdingClearPanelPlan panelPlan in plan.Panels)
         {
-            if (panelPlan.UserTextDeletes.Count == 0)
+            if (!panelPlan.HasChanges)
             {
                 continue;
             }
@@ -97,6 +99,11 @@ public sealed class LivePanelCladdingClearService : ILivePanelCladdingClearServi
             {
                 proposed.DeleteUserString(key);
             }
+            foreach ((string key, string value) in panelPlan.UserTextWrites)
+            {
+                proposed.SetUserString(key, value);
+            }
+            LivePanelFrameConfigCodes.WriteCode(document, proposed, panelPlan.FrameConfiguration);
             LivePanelOutputSettings.Retain(document, original, proposed);
             prepared.Add(new PreparedPanel(rhinoObject, original, proposed));
         }

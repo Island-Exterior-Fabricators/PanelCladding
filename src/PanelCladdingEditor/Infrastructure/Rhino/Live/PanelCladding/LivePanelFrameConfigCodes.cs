@@ -22,9 +22,15 @@ internal static class LivePanelFrameConfigCodes
         {
             return false;
         }
-        if (!LivePanelOutputSettings.Read(document).NamingConventionSync)
+        bool changed = SetCanonical(attributes, PanelCladdingKeyService.FrameConfigBackupKey, config);
+        return WriteCode(document, attributes, config) | changed;
+    }
+
+    internal static bool WriteCode(RhinoDoc document, ObjectAttributes attributes, string config)
+    {
+        if (config.Length == 0 || !LivePanelOutputSettings.Read(document).NamingConventionSync)
         {
-            return SetCanonical(attributes, PanelCladdingKeyService.FrameConfigBackupKey, config);
+            return false;
         }
         PanelFrameConfigCodeRegistry registry = ForDocument(document);
         string current = attributes.GetUserString(PanelCladdingKeyService.FrameConfigKey)?.Trim() ?? string.Empty;
@@ -35,7 +41,7 @@ internal static class LivePanelFrameConfigCodes
                 RhinoApp.WriteLine($"PanelCladdingEditor: {PanelCladdingKeyService.FrameConfigKey} '{current}' does not fit the " +
                     $"{registry.Token} frame-config format and is left as it is. Run PCtemplatePNL to record the project's PNL format.");
             }
-            return SetCanonical(attributes, PanelCladdingKeyService.FrameConfigBackupKey, config);
+            return false;
         }
         var code = registry.Resolve(config, out bool assigned);
         if (!code.Success || code.Data is null)
@@ -47,9 +53,7 @@ internal static class LivePanelFrameConfigCodes
         {
             document.Strings.SetString(DocumentKey, registry.ToJson());
         }
-        bool changed = SetCanonical(attributes, PanelCladdingKeyService.FrameConfigBackupKey, config);
-        changed |= SetCanonical(attributes, PanelCladdingKeyService.FrameConfigKey, code.Data);
-        return changed;
+        return SetCanonical(attributes, PanelCladdingKeyService.FrameConfigKey, code.Data);
     }
 
     internal static PanelFrameConfigCodeRegistry ForDocument(RhinoDoc document)

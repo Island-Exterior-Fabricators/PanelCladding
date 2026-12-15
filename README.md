@@ -17,7 +17,7 @@ No MCP server, .NET SDK or administrator access is needed.
 | `PCcrvTemplate` | Applies a full-run horizontal or vertical merge pattern to panels that have none yet. |
 | `PCmatchSrf` | Copies the grid, cladding cells and materials from a configured source panel to target panels. |
 | `PCmatchCrv` | Copies the frame configuration (`UD_FRAME_CONFIG`: deleted, merged and hidden segments) from a source panel to target panels with the same grid. |
-| `PCclear` | Clears the cladding assignments of the selected panels. |
+| `PCclear` | Opens a dialog to clear the selected panels' cladding, frame configuration and assignments (`UD_` values) and deprecated keys, and optionally their H and V offsets. `-_PCclear` takes `UD` and `HV` options instead. |
 | `PCbake` | Bakes the panels' saved settings into managed geometry. `Scope`: `Surfaces` (default), `Curves` or `All`. Surfaces and curves are overwritten from the panel's current values, created or removed to match. A panel with a problem is skipped and marked with a dot; the others still bake. |
 | `PCsyncSrf` | Reads edited cladding surfaces and material layers back into the panel. |
 | `PCsyncCrv` | Reads edited extrusion curves back into the panel's grid. |

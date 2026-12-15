@@ -478,7 +478,12 @@ public sealed class PanelCladdingClearPanelSnapshot
 public sealed class PanelCladdingClearPanelPlan
 {
     public Guid ObjectId { get; init; }
+    public IReadOnlyList<string> ClearedKeys { get; init; } = Array.Empty<string>();
     public IReadOnlyList<string> UserTextDeletes { get; init; } = Array.Empty<string>();
+    public IReadOnlyDictionary<string, string> UserTextWrites { get; init; } =
+        new Dictionary<string, string>();
+    public string FrameConfiguration { get; init; } = string.Empty;
+    public bool HasChanges => ClearedKeys.Count > 0;
 }
 
 public sealed class PanelCladdingClearPlan
@@ -486,7 +491,7 @@ public sealed class PanelCladdingClearPlan
     public IReadOnlyList<PanelCladdingClearPanelPlan> Panels { get; init; } =
         Array.Empty<PanelCladdingClearPanelPlan>();
 
-    public int RemovedKeyCount => Panels.Sum(panel => panel.UserTextDeletes.Count);
+    public int RemovedKeyCount => Panels.Sum(panel => panel.ClearedKeys.Count);
 }
 
 public sealed class PanelCladdingClearResult

@@ -126,7 +126,7 @@ internal static partial class Program
         Require(codeOnly.Warning.StartsWith(PanelCladdingKeyService.FrameConfigMissingCode, StringComparison.Ordinal) &&
                 codeOnly.Warning.Contains("'AA' is not read", StringComparison.Ordinal),
             "A panel with only a CW_1.08 code warns that the code is not read.");
-        Require(service.IsClearableCladdingAssignmentKey("CW_2.13_CLADDING_LOGIC") &&
+        Require(PanelCladdingKeyService.IsClearableUserDefinedKey("CW_2.13_CLADDING_LOGIC") &&
                 PanelCladdingKeyService.CladdingLogicKey == "UD_CLADDING_LOGIC",
             "Cladding logic lives in UD_CLADDING_LOGIC; the deprecated CW_2.13 key stays clearable.");
         Console.WriteLine("[OK] CW_1.08 is never read, UD_FRAME_CONFIG is the only source, gaps fall back with a warning");

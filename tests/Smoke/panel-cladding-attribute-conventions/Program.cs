@@ -35,9 +35,9 @@ internal static class Program
                 PanelCladdingKeyService.FrameAssignmentsKey == "UD_FRAME_ASSIGNMENTS" &&
                 PanelCladdingKeyService.PlaneKey == "UD_PLANE",
             "Key names: CW_1.09_FRAME_TYPE (hand-filled), UD_FRAME_ASSIGNMENTS, UD_PLANE.");
-        var keys = new PanelCladdingKeyService();
-        Require(!keys.IsClearableCladdingAssignmentKey(FrameType) && !keys.IsClearableCladdingAssignmentKey("cw_1.09_frame_type") &&
-                keys.IsClearableCladdingAssignmentKey("UD_FRAME_ASSIGNMENTS"),
+        Require(!PanelCladdingKeyService.IsClearableUserDefinedKey(FrameType) &&
+                !PanelCladdingKeyService.IsClearableUserDefinedKey("cw_1.09_frame_type") &&
+                PanelCladdingKeyService.IsClearableUserDefinedKey("UD_FRAME_ASSIGNMENTS"),
             "PCclear removes UD_FRAME_ASSIGNMENTS and leaves CW_1.09_FRAME_TYPE.");
         Console.WriteLine("[OK] key names and clear scope");
     }

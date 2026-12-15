@@ -1,4 +1,5 @@
-﻿using PanelCladdingEditor.Contracts.Responses;
+﻿using PanelCladdingEditor.Application.Services.PanelCladding;
+using PanelCladdingEditor.Contracts.Responses;
 using PanelCladdingEditor.Domain.Models.PanelCladding;
 
 namespace PanelCladdingEditor.Application.Interfaces;
@@ -47,7 +48,8 @@ public interface ILivePanelCladdingClearService
 {
     OperationResponse<PanelCladdingClearResult> Clear(
         string filePath,
-        IReadOnlyList<Guid> objectIds);
+        IReadOnlyList<Guid> objectIds,
+        PanelCladdingClearOptions options);
 }
 
 public interface IPanelCladdingMatchPlanningService

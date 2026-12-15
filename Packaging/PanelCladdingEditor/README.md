@@ -82,6 +82,15 @@ They are matched by their exact full name, case ignored, never by key number, so
 The deprecated keys are `CW_9.01_CLADDING_LOGIC`, `CW_9.02_FRAME_CONFIG`, `CW_2.09_FRAME_ASSIGNMENTS`, `CW_2.10_MERGE_MASK`, `CW_2.11_HIDE_MASK`, `CW_2.12_DELETE_MASK`, `CW_2.13_CLADDING_LOGIC`, `CW_1.03_CLADDING_CELLS`, `CW_2.14_CLADDING_TYPE`, `CW_2.13_CLADDING_TYPE`, `CW_1.10_CLADDING_TYPE`, `CW_4.00_CLADDING_TYPE`, `CW_4.00_CLADDING_SIGNATURE`, `Signature`, `CW_1.5D_FRAME TYPOLOGY`, `Plane`, `Config` and `AUTO_panel`.
 A panel whose data is only in deprecated keys (for example `CW_9.01`/`CW_9.02` from 1.1.0–1.2.1 or the binary masks) loads as the full lattice with unconfigured cladding and no assignments.
 
+Since 1.4.8 `PCclear` opens a dialog after the panel selection, with two options; every run starts with the defaults, and the choice is not stored.
+**Clear all other values (UD)**, ticked by default, deletes `UD_CLADDING_LOGIC`, `UD_FRAME_CONFIG`, `UD_FRAME_ASSIGNMENTS` and every deprecated key listed above, by exact name.
+**Clear H&V**, unticked by default, deletes the `CW_2.03_OFFSET_H<i>` and `CW_2.04_OFFSET_V<i>` offsets; ticking it also ticks and locks the UD option, because the UD values no longer fit the grid once the offsets are gone.
+Cancel, or Clear with nothing ticked, changes nothing.
+Identity, lot, wall type, auto attributes, hand-input fields and every other key stay, including user keys that only share a number with a deprecated key.
+`PCclear` no longer deletes the output-only `CW_4.<cc>_CLADDING_<c><R>` keys or `CW_1.08_FRAME_CONFIG`: with the matching `PCauto` output switch off they are left as they are, and with it on they are rewritten from the cleared state in the same write (blank `CW_4` keys for every cell of the remaining grid, and the `CW_1.08` code of its full lattice).
+A panel that keeps its offsets opens in `PCeditor` as the full lattice of its tracks with unconfigured cladding, with the notice about the missing `UD_FRAME_CONFIG`; a panel whose offsets were cleared is a single unconfigured cell.
+For scripts, `-_PCclear` takes the command-line options `UD=Yes|No` and `HV=Yes|No` during the selection instead of the dialog.
+
 `UD_FRAME_CONFIG` is authoritative and lets the plug-in read a panel even when the workbook is unavailable.
 The `CW_1.08_FRAME_CONFIG` code is never used to work out a configuration.
 A panel without `UD_FRAME_CONFIG`, or whose text cannot be read or does not fit its H/V offsets, is read as the full lattice of its own H/V tracks (nothing deleted, merged or hidden), and nothing is written by reading it.
@@ -93,7 +102,7 @@ Only `L` and `Z` panels take a CID role suffix (`_P`, `_C`, `_C1`, `_C2`) from D
 PCpid reserves Definition A, moving existing definitions down (adding `E`, `F`, … as needed).
 The former JSON frame configuration is no longer read (see above), and `flat`/`corner_parent`/`corner_child` values must be migrated.
 
-Since 1.2.3 the plug-in keeps these values current on every panel of `<PROJECT>-IEF-Wireframe::Surfaces - PNL` and its sublayers (it replaces the AutoATT script; the `AUTO_panel=1` mark is no longer needed, is not read and is removed only by `PCclear`).
+Since 1.2.3 the plug-in keeps these values current on every panel of `<PROJECT>-IEF-Wireframe::Surfaces - PNL` and its sublayers (it replaces the AutoATT script; the `AUTO_panel=1` mark is no longer needed, is not read and is removed only by `PCclear` with Clear all other values).
 Every value except `UD_PLANE` is off by default since 1.4.7 (1.4.5 and 1.4.6 switched off only the weight), and `PCauto` switches single values on or off (below):
 
 | Attribute | Value (90 × 305 in panel, `CW_6.01_PSF` = 85) |
