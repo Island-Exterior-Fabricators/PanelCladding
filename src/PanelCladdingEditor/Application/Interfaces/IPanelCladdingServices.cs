@@ -16,6 +16,17 @@ public interface ILivePanelCladdingRepository
     OperationResponse<string> SetWorkbookPath(string filePath, string workbookPath);
 }
 
+public interface ILivePanelSameTypeService
+{
+    OperationResponse<IReadOnlyList<PanelSameTypeCandidate>> ReadPanels(string filePath);
+
+    OperationResponse<PanelSameTypeApplyResult> SaveAndApply(
+        string filePath,
+        Guid sourceObjectId,
+        PanelSameTypeApplyPlan plan,
+        Func<OperationResponse<PanelCladdingSaveResult>> saveSource);
+}
+
 public interface ILivePanelCladdingUpdateService
 {
     OperationResponse<PanelCladdingUpdateResult> Update(

@@ -26,6 +26,21 @@ Selecting only configured panels succeeds without changes.
 A one-row/one-column case with no applicable run remains mask-free.
 Surface commands operate only on cladding Breps; curve commands operate only on extrusion curves.
 
+While `PCeditor` is open, the Rhino viewport outlines the edited panel in red and every other panel of the same type in a thinner cyan.
+The same type follows the editor's view: in Cladding view it is the panels whose `UD_CLADDING_LOGIC` has the same cells, materials and ownership (compared as parsed cells, so key order, spacing and case do not matter, and `CW_9.01` logic is read too); in Extrusion view it is the panels with the same `CW_1.08_FRAME_CONFIG` code.
+Every panel in the project's `Surfaces - PNL` tree counts, except `Not in Scope` and `By Others` layers; a panel without cladding logic or without a code has no same-type panels in that view.
+The groups come from the values stored on the edited panel when the editor opened or last saved, not from unsaved edits, and the count shows on the canvas (for example `12 same cladding`).
+Hidden panels and panels not active in a viewport are not outlined; closing the editor removes every outline.
+
+The **Apply to same type** switch on the canvas is off every time the editor opens.
+With it off, the three save buttons behave as before.
+With it on, each save first asks for confirmation and lists what else will change: Save Cladding applies the cladding to the same-cladding panels, Save Extrusions applies the frame configuration to the same-extrusion panels, and Save Both does both; Cancel saves nothing.
+The other panels keep their own dimensions and offsets: they receive `UD_CLADDING_LOGIC` and the `CW_4` cell keys as `PCmatchSrf` writes them, or `UD_FRAME_CONFIG`, its `CW_1.08_FRAME_CONFIG` code and `UD_FRAME_ASSIGNMENTS` as `PCmatchCrv` writes them.
+When the edit changed the H/V counts, the other panels' grids no longer fit, so the dialog offers to save this panel only or to cancel.
+The edited panel and all other panels are written in one Undo step.
+A panel that cannot be written (locked, hidden, a worksession reference, unreadable data or a grid that does not fit) is skipped, left unchanged and marked with a `check!` dot of command `PCeditor cladding` or `PCeditor extrusions`, and the command line lists it.
+Nothing is baked: the written panels are left selected for `PCbake`.
+
 `PCreport` (1.3.0) checks the active saved model's layer structure and attributes and opens a report window; it changes nothing in the model.
 Issues are Error (a command fails or produces wrong output), Warning (non-compliant, tolerated or corrected on the next write) or Info.
 It checks:

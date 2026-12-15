@@ -21,6 +21,7 @@ public partial class PanelCladdingEditorWindow : Window
     private static bool _extrusionAssignmentEnabled = false;
     private readonly PanelCladdingEditorController _controller;
     private readonly IPanelViewportHighlight? _viewportHighlight;
+    private readonly ISameTypeApplyPrompt _sameTypePrompt;
     private readonly PanelCladdingLogicalCellService _logicalCells = new();
     private readonly PanelCladdingTopologyNormalizationService _topologyNormalizer =
         new(new PanelCladdingKeyService());
@@ -58,13 +59,16 @@ public partial class PanelCladdingEditorWindow : Window
     private Point _materialDragStart;
     private Point _extrusionDragStart;
     private string _workbookPath = string.Empty;
+    private PanelSameTypeGroups _sameTypeGroups = PanelSameTypeGroups.Empty;
 
     public PanelCladdingEditorWindow(
         PanelCladdingEditorController controller,
-        IPanelViewportHighlight? viewportHighlight = null)
+        IPanelViewportHighlight? viewportHighlight = null,
+        ISameTypeApplyPrompt? sameTypePrompt = null)
     {
         _controller = controller;
         _viewportHighlight = viewportHighlight;
+        _sameTypePrompt = sameTypePrompt ?? new SameTypeApplyPrompt();
         InitializeComponent();
         MaterialLegend.ItemsSource = _materials;
         MaterialSelect.ItemsSource = _materials;
@@ -84,7 +88,10 @@ public partial class PanelCladdingEditorWindow : Window
 
     public event EventHandler? EditorClosed;
 
-    public OperationResponse LoadPanel(string filePath, Guid objectId)
+    public OperationResponse LoadPanel(string filePath, Guid objectId) =>
+        LoadPanel(filePath, objectId, resetApplyToSameType: true);
+
+    private OperationResponse LoadPanel(string filePath, Guid objectId, bool resetApplyToSameType)
     {
         if (_dirty && !ConfirmDiscardChanges())
         {
@@ -100,6 +107,10 @@ public partial class PanelCladdingEditorWindow : Window
         _isLoading = true;
         try
         {
+            if (resetApplyToSameType)
+            {
+                ApplyToSameTypeToggle.IsChecked = false;
+            }
             _sourceLayout = response.Data;
             _horizontalOffsets.Clear();
             _horizontalOffsets.AddRange(_sourceLayout.HorizontalOffsets.OrderBy(value => value));
@@ -158,8 +169,54 @@ public partial class PanelCladdingEditorWindow : Window
             _isLoading = false;
         }
         _viewportHighlight?.SetTarget(response.Data.DocumentRuntimeSerialNumber, response.Data.ObjectId);
+        RefreshSameTypeGroups();
         UpdateViewportHighlightVisibility();
         return OperationResponse.Ok();
+    }
+
+    private PanelSameTypeKind ActiveSameTypeKind => _activeView == PanelEditorView.Extrusion
+        ? PanelSameTypeKind.Extrusion
+        : PanelSameTypeKind.Cladding;
+
+    private void RefreshSameTypeGroups()
+    {
+        if (_sourceLayout is null)
+        {
+            _sameTypeGroups = PanelSameTypeGroups.Empty;
+        }
+        else
+        {
+            OperationResponse<PanelSameTypeGroups> groups = _controller.FindSameType(_sourceLayout);
+            _sameTypeGroups = groups.Success && groups.Data is not null ? groups.Data : PanelSameTypeGroups.Empty;
+        }
+        UpdateSameTypePreview();
+    }
+
+    private void UpdateSameTypePreview()
+    {
+        PanelSameTypeKind kind = ActiveSameTypeKind;
+        SameTypeCountText.Text = PanelCladdingSameTypeService.CountLabel(_sameTypeGroups, kind);
+        if (_sourceLayout is not null)
+        {
+            _viewportHighlight?.SetCompanions(
+                _sourceLayout.DocumentRuntimeSerialNumber,
+                _sameTypeGroups.PanelObjectId == _sourceLayout.ObjectId
+                    ? _sameTypeGroups.For(kind).ToArray()
+                    : Array.Empty<Guid>());
+        }
+    }
+
+    private void OnApplyToSameTypeChanged(object sender, RoutedEventArgs e)
+    {
+        bool on = ApplyToSameTypeToggle.IsChecked == true;
+        SameTypeCard.BorderBrush = (Brush)FindResource(on ? "AccentBrush" : "BorderBrush");
+        if (_isLoading || _sourceLayout is null)
+        {
+            return;
+        }
+        SetStatus(on
+            ? "Apply to same type is on · saves will ask before applying to the panels of the same type"
+            : "Apply to same type is off · saves change this panel only", error: false);
     }
 
     protected override void OnClosed(EventArgs e)
@@ -1556,6 +1613,7 @@ public partial class PanelCladdingEditorWindow : Window
         {
             UpdateSelectionUi(syncAssignmentMode: true);
         }
+        UpdateSameTypePreview();
     }
 
     private IReadOnlyList<PanelExtrusionSegment> CurrentSegments()
@@ -2390,11 +2448,44 @@ public partial class PanelCladdingEditorWindow : Window
             return;
         }
 
+        PanelSameTypeApplyPlan? sameTypePlan = null;
+        if (ApplyToSameTypeToggle.IsChecked == true)
+        {
+            OperationResponse<PanelSameTypeGroups> groups = _controller.FindSameType(_sourceLayout);
+            if (!groups.Success || groups.Data is null)
+            {
+                string message = $"The panels of the same type could not be read; nothing was saved. {groups.Message}";
+                SetStatus(message, error: true);
+                MessageBox.Show(this, message, "Panel Cladding Editor", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
+            _sameTypeGroups = groups.Data;
+            UpdateSameTypePreview();
+            bool gridCountChanged = scope != PanelCladdingSaveScope.Cladding &&
+                (_horizontalOffsets.Count != _sourceLayout.HorizontalOffsets.Count ||
+                 _verticalOffsets.Count != _sourceLayout.VerticalOffsets.Count);
+            PanelSameTypeApplyPlan plan = PanelCladdingSameTypeService.PlanApply(scope, groups.Data, gridCountChanged);
+            if (plan.HasTargets)
+            {
+                PanelSameTypeApplyChoice choice = _sameTypePrompt.Confirm(
+                    this, plan, PanelCladdingSameTypeService.ConfirmationMessage(plan));
+                bool accepted = plan.Blocked
+                    ? choice == PanelSameTypeApplyChoice.SaveThisPanelOnly
+                    : choice == PanelSameTypeApplyChoice.SaveAndApply;
+                if (!accepted)
+                {
+                    SetStatus("Save cancelled; nothing was written.", error: false);
+                    return;
+                }
+                sameTypePlan = plan.Blocked ? null : plan;
+            }
+        }
+
         SetSaveButtonsEnabled(false);
         FooterStatusText.Text = "Saving...";
         try
         {
-            OperationResponse<PanelCladdingSaveResult> response = _controller.Save(new PanelCladdingSaveRequest
+            var request = new PanelCladdingSaveRequest
             {
                 FilePath = _sourceLayout.DocumentPath,
                 ObjectId = _sourceLayout.ObjectId,
@@ -2408,7 +2499,22 @@ public partial class PanelCladdingEditorWindow : Window
                 FrameAssignments = CaptureFrameAssignmentState(),
                 CellValues = new Dictionary<string, string>(_values, StringComparer.OrdinalIgnoreCase),
                 Scope = scope
-            });
+            };
+            PanelSameTypeApplyResult? applied = null;
+            OperationResponse<PanelCladdingSaveResult> response;
+            if (sameTypePlan is null)
+            {
+                response = _controller.Save(request);
+            }
+            else
+            {
+                OperationResponse<PanelSameTypeApplyResult> batch =
+                    _controller.SaveAndApplyToSameType(request, sameTypePlan);
+                applied = batch.Data;
+                response = batch.Success && batch.Data?.Saved is { } saved
+                    ? OperationResponse<PanelCladdingSaveResult>.Ok(saved, batch.Message)
+                    : OperationResponse<PanelCladdingSaveResult>.Fail(batch.Message);
+            }
             if (!response.Success || response.Data is null)
             {
                 SetStatus(response.Message, error: true);
@@ -2428,7 +2534,8 @@ public partial class PanelCladdingEditorWindow : Window
 
             if (scope == PanelCladdingSaveScope.Both)
             {
-                OperationResponse reload = LoadPanel(_sourceLayout.DocumentPath, _sourceLayout.ObjectId);
+                OperationResponse reload = LoadPanel(
+                    _sourceLayout.DocumentPath, _sourceLayout.ObjectId, resetApplyToSameType: false);
                 if (!reload.Success)
                 {
                     SetStatus($"Saved, but the editor could not reload the panel: {reload.Message}", error: true);
@@ -2456,8 +2563,11 @@ public partial class PanelCladdingEditorWindow : Window
                     ? " Cladding changes are still not saved."
                     : " Extrusion changes are still not saved."
                 : string.Empty;
-            SetStatus($"Saved {savedLabel} to the panel.{outstanding}", error: false);
-            ShowToast($"Saved {savedLabel} to Rhino");
+            string sameType = applied is null ? string.Empty : SameTypeSummary(applied);
+            SetStatus($"Saved {savedLabel} to the panel{sameType}.{outstanding}", error: false);
+            ShowToast(applied is null
+                ? $"Saved {savedLabel} to Rhino"
+                : $"Saved {savedLabel} to Rhino{sameType}");
         }
         finally
         {
@@ -2491,7 +2601,28 @@ public partial class PanelCladdingEditorWindow : Window
         {
             UpdateSelectionUi(syncAssignmentMode: true);
         }
+        RefreshSameTypeGroups();
         return OperationResponse.Ok();
+    }
+
+    private static string SameTypeSummary(PanelSameTypeApplyResult applied)
+    {
+        var parts = new List<string>();
+        if (applied.UpdatedCladdingTargets.Count > 0)
+        {
+            parts.Add($"{applied.UpdatedCladdingTargets.Count} same-cladding");
+        }
+        if (applied.UpdatedExtrusionTargets.Count > 0)
+        {
+            parts.Add($"{applied.UpdatedExtrusionTargets.Count} same-extrusion");
+        }
+        string written = parts.Count == 0
+            ? " and no other panel"
+            : $" and {string.Join(" and ", parts)} {(applied.UpdatedCladdingTargets.Count + applied.UpdatedExtrusionTargets.Count == 1 ? "panel" : "panels")}";
+        string skipped = applied.Issues.Count == 0
+            ? string.Empty
+            : $" ({applied.Issues.Count} skipped with check! dots)";
+        return written + skipped;
     }
 
     private void OnManageMaterialsClick(object sender, RoutedEventArgs e)

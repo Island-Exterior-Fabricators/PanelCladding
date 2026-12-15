@@ -57,7 +57,8 @@ public sealed class PanelCladdingEditorCommand : RhinoCommand
                 renderer,
                 signature,
                 workbook,
-                new PdfFrameExtrusionScheduleImporter());
+                new PdfFrameExtrusionScheduleImporter(),
+                new LivePanelSameTypeService(liveRepository, keys));
             _window = new PanelCladdingEditorWindow(controller, new LivePanelViewportHighlight());
             _window.EditorClosed += (_, _) => _window = null;
             new WindowInteropHelper(_window) { Owner = RhinoApp.MainWindowHandle() };
