@@ -897,3 +897,24 @@ Existing models without a stored choice also stop refreshing the four keys that 
 **Other options:** Writing the all-off choice into new documents only; keeping `DefaultOffKeys` as a separate list that happens to equal the toggleable keys; leaving the refresh message unchanged.
 
 **Status:** current; supersedes the default of "The weight is off by default", which switched off only `CW_6.02_UNIT_WEIGHT`
+
+### 2026-12-14 — PCeditor shows and applies to panels of the same type
+
+**Chosen:** While `PCeditor` is open, the viewport draws the edited panel in pure red over the existing dark 6-pixel halo and every other panel of the same type as a 2-pixel cyan outline without a halo, drawn first.
+The same type follows the editor view: the same `UD_CLADDING_LOGIC` in Cladding view and the same `CW_1.08_FRAME_CONFIG` code in Extrusion view, over every panel in the project panel scope.
+The cladding comparison canonicalizes the parsed cell map into each cell's material and the partition of cells into regions, so two logics that differ only in which cell of a region owns the material count as the same.
+A canvas card at the top left shows the count for the current view (`12 same cladding`) and holds the **Apply to same type** switch, which is off each time the editor opens and stays on through the reload after Save Both.
+With the switch on, a save confirms in one dialog and then saves the panel and runs the existing `PCmatchSrf` and `PCmatchCrv` planners and match service from the saved panel, inside one Undo record; a changed H/V count offers to save this panel only.
+When the group for the save scope is empty, the save asks nothing and changes this panel only.
+Skipped targets get check dots under the command names `PCeditor cladding` and `PCeditor extrusions`, and the written panels are left selected.
+
+**Why:** The owner asked to see how widespread a configuration is and to apply a change to the panels of the same type without new save buttons.
+Reusing the match planners keeps the targets' offsets and dimensions exactly as the match commands already do, and the existing nested Undo handling (a nested `BeginUndoRecord` returns 0 and is not ended) makes the whole save one Undo step without a new write path.
+The dark halo stays because it separates the red line from coloured cladding and from the cyan outlines better than a dark red one.
+Two check-dot command names keep a Save Both run from deleting the cladding step's dots when the extrusion step writes the same panel.
+The card sits on the canvas like the total-size card, because the toolbar has no room for a switch and a count at the minimum window width.
+Release notes are written when a release is prepared, as the operations guide describes, so this change updates the README, the package README and the design document now.
+
+**Other options:** A dark red halo; caching companion edge curves; comparing the raw JSON text; one check-dot command name; placing the switch and count in the toolbar; showing an empty confirmation dialog when no other panel shares the configuration; writing a release-notes file before the release.
+
+**Status:** current

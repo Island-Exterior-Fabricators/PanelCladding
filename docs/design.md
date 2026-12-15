@@ -38,9 +38,9 @@ Every failure message starts with a stable upper-case code (`PANEL_CLADDING_...`
 
 | Folder | Contents | May depend on |
 | --- | --- | --- |
-| `Domain/` | Plain models and enums: `PanelCladdingModels.cs` (layout, cells, topology, plans, snapshots), `PanelCladdingUpdateModels.cs` (bake), `PanelCladdingPidModels.cs`, `PanelCladdingReportModels.cs`, `PanelCladdingNamingConventionModels.cs` | nothing |
+| `Domain/` | Plain models and enums: `PanelCladdingModels.cs` (layout, cells, topology, plans, snapshots), `PanelCladdingUpdateModels.cs` (bake), `PanelCladdingPidModels.cs`, `PanelCladdingReportModels.cs`, `PanelCladdingNamingConventionModels.cs`, `PanelCladdingSameTypeModels.cs` (same-type groups and batch apply) | nothing |
 | `Contracts/` | `OperationResponse` / `OperationResponse<T>` (`Success`, `Message`, `Data`), the only result type | nothing |
-| `Application/Interfaces/` | Ports implemented by Infrastructure: `ILivePanelCladdingRepository`, the `ILivePanelCladding*Service` per command, `IPanelCladdingWorkbookRepository`, `IPanelPreviewRenderer`, `IPanelViewportHighlight`, `IPanelReportNavigator` | Domain, Contracts |
+| `Application/Interfaces/` | Ports implemented by Infrastructure: `ILivePanelCladdingRepository`, the `ILivePanelCladding*Service` per command, `ILivePanelSameTypeService`, `IPanelCladdingWorkbookRepository`, `IPanelPreviewRenderer`, `IPanelViewportHighlight`, `IPanelReportNavigator` | Domain, Contracts |
 | `Application/Services/` | Pure rules and planners: `PanelCladdingKeyService` (+ `.FrameConfiguration.cs`), `PanelCladdingSaveService`, `PanelAxonometricProjectionService`, dormant `PanelCladdingTypeSignatureService`; `Svc/` holds one planner per command plus shared rules (CID, logic, regions, logical cells, topology normalization, coverage, layer predicates, naming formats, compliance) | Domain, Contracts |
 | `Infrastructure/Rhino/` | All RhinoCommon access: `LivePanelCladdingRepository`, `LivePanelPlane`, `LivePanelViewportHighlight`, `LivePanelReportNavigator`; `Live/` one adapter per command plus the background services | Application, Domain, Contracts |
 | `Infrastructure/File/` | OpenXML workbooks (catalogue, naming convention, PNL template, report export), PDF schedule import, preview renderer | Application, Domain, Contracts |
@@ -184,7 +184,7 @@ Managed objects are generated from panel attributes by PCbake and read back by P
   A skipped panel is not changed: only candidates get CID and point-order writes, and a candidate that fails later has both restored.
   Every selected panel with a PID stays an ownership candidate, so a skipped panel's dependents are never matched to another panel.
 - **Skipped panels and check dots** (`Svc/PanelCladdingCheckDotService.cs`, `Live/LivePanelCladdingCheckDots.cs`, `UI/PanelCladdingCheckReport.cs`).
-  PCcreate, PCclear, PCcrvTemplate, PCmatchSrf, PCmatchCrv, PCsyncSrf, PCsyncCrv and PCbake skip a panel with its own problem, leave it unchanged and process the rest; a run in which every panel is skipped still succeeds.
+  PCcreate, PCclear, PCcrvTemplate, PCmatchSrf, PCmatchCrv, PCsyncSrf, PCsyncCrv, PCbake and the PCeditor Apply to same type skip a panel with its own problem, leave it unchanged and process the rest; a run in which every panel is skipped still succeeds.
   Per-panel problems include: not found; locked, hidden or a worksession reference object (checked before planning, because Rhino refuses those writes); unreadable panel data; a per-panel planning failure; a PCmatch target that does not fit the source (PCmatchCrv: different H/V counts); a PCcrvTemplate panel that already has merge runs; a PCsync panel whose topology, regions or frame assignments cannot be encoded, skipped together with its surfaces and curves.
   Each skipped panel gets one `TextDot` at its bounding-box centre on `Reference::Dots - PanelCladding` (layer red when created, `Reference` created if missing), text `check!`, secondary text `<command> skipped this panel and left it unchanged.` plus the step and a short reason, object name `<command> check`, and user text `PC_Check_Panel` (panel object id), `PC_Check_PID`, `PC_Check_Command`, `PC_Check_Stage`, `PC_Check_Detail` (full reason) and `PC_Check_Date` (`yyyy-MM-dd HH:mm:ss`, local time).
   The dots are written in the run's Undo record, skipped panels are left selected, and the command line lists each one.
@@ -259,7 +259,7 @@ Registered once in `PanelCladdingEditorPlugin.OnLoad`; they are not commands.
 | Command | Reads | Writes | Planner / adapter |
 | --- | --- | --- | --- |
 | PCcreate | Panels + H/V guide curves | Offsets, `UD_FRAME_CONFIG` (no merges), unit dimensions, CID; deletes old offsets, topology, assignments, retired keys; deletes the logic only when it no longer fits the grid; a panel without an applicable guide or with another panel problem is skipped, reported and selected | `Svc/PanelCladdingCreatePlanningService.cs`, `Live/LivePanelCladdingCreateService.cs` |
-| PCeditor save | Layout | Scope `Extrusions`: offsets, topology, assignments, dimensions; `Cladding`: logic + `CW_4`; `Both` | `Application/Services/PanelCladdingSaveService.cs` |
+| PCeditor save | Layout | Scope `Extrusions`: offsets, topology, assignments, dimensions; `Cladding`: logic + `CW_4`; `Both`. With Apply to same type, also the same-type panels (below) | `Application/Services/PanelCladdingSaveService.cs` |
 | PCclear | Panels | Deletes cell, logic, topology, assignment and retired keys; keeps offsets and identity | `Svc/PanelCladdingClearPlanningService.cs` (`PanelCladdingKeyService.IsClearableCladdingAssignmentKey`) |
 | PCmatchSrf | One configured source, targets | Target `CW_4` + logic only (offsets and topology stay); the same physical grid copies the source graph verbatim, otherwise a region mapping from `Svc/PanelCladdingMatchFeasibilityService.cs`; an unconfigured source fails `PANEL_CLADDING_MATCH_SOURCE_NOT_CONFIGURED` | `Svc/PanelCladdingMatchPlanningService.cs`, `Live/LivePanelCladdingMatchService.cs` |
 | PCmatchCrv | Source, targets with equal H/V counts | `UD_FRAME_CONFIG` + `UD_FRAME_ASSIGNMENTS`; offsets and cladding stay | `Svc/PanelCladdingCurveMatchPlanningService.cs` |
@@ -285,6 +285,18 @@ The compliance rules reuse the commands' own predicates and services, so the rep
   It resolves owner boundaries with the same `PanelCladdingLogicalCellService` and `PanelCladdingRegionService` as save: edges between logical cells of one region are dashed.
 - Extrusion assignment is suspended by `_extrusionAssignmentEnabled = false` in `PanelCladdingEditorWindow.xaml.cs`; handlers, payloads and save are kept.
 - Viewport feedback goes through `IPanelViewportHighlight` (`LivePanelViewportHighlight`, a read-only display conduit retargeted after each successful load).
+  It draws the edited panel in red and its companions, the same-type panels of the current view, in thinner cyan.
+- **Same type** (`Svc/PanelCladdingSameTypeService.cs`, `Live/LivePanelSameTypeService.cs`).
+  Same cladding compares a canonical signature of the parsed cell map read by `PanelCladdingKeyService.ReadCladdingCellValues` (so `CW_9.01` and pre-1.2.4 logic are read too): every cell's material and the partition of cells into regions, independent of key order, spacing, case and which cell of a region owns the material.
+  Same extrusion compares the trimmed `CW_1.08_FRAME_CONFIG` code, case ignored; a panel without logic or code has no group in that view.
+  Candidates are every Brep in the project panel scope (`IsPanelLayerPath`), locked, hidden and reference panels included; the conduit skips panels it cannot draw, and the batch skips panels it cannot write.
+  The window computes the groups from the stored values after each load and save, and again before a save with the switch on, so the preview and the targets come from the same code.
+- **Apply to same type.**
+  The canvas switch (`ApplyToSameTypeToggle`) is reset to off by the public `LoadPanel`, not by the reload after Save Both.
+  With it on, `PanelCladdingSameTypeService.PlanApply` picks the groups from the save scope and blocks the batch when an extrusion save changes the H/V counts; `ISameTypeApplyPrompt` confirms, offers this panel only when blocked, and Cancel writes nothing.
+  `LivePanelSameTypeService.SaveAndApply` opens the Undo record "Save Panel Cladding (Same Type)", runs the normal editor save inside it, then `LivePanelCladdingMatchService` with the `PCmatchSrf` and `PCmatchCrv` planners from the saved panel; the nested records of the save and the match return 0 and are not ended, so the whole save is one Undo step.
+  Skipped targets get check dots of command `PCeditor cladding` or `PCeditor extrusions`; when a match fails as a whole, the panel and the targets already written are restored.
+  The written panels are left selected, and nothing is baked.
   PCreport's modeless window navigates through `IPanelReportNavigator`.
 - Dialogs (`MaterialSetupDialog`, `ExtrusionSetupDialog`, `MaterialCategoryDialog`, `PanelNumericEditorDialog`) take injectable prompts: `IMaterialColorPicker` (Rhino colour dialog, hence the WindowsForms framework reference), `IMaterialCategoryPrompt`, `IExtrusionCatalogueClearPrompt`.
 
@@ -292,7 +304,7 @@ The compliance rules reuse the commands' own predicates and services, so the rep
 
 - Smokes (`tests/Smoke/<capability>/`) reference the project with `PanelCladdingTestHost=true` and copy RhinoCommon locally; all build into `artifacts/tests/bin/<Configuration>/`, so build them serially and rebuild the production project before packaging.
 - Pure planners are tested directly with in-memory user-text dictionaries; shared fixtures are in `tests/Shared/` (`CladdingLogicFixture.cs`, `RegressionPaths.cs`).
-- Ports replaced by fakes: `ILivePanelCladdingRepository` (capturing/stub repositories for the editor and save), `ILivePanelCladdingSurfaceSyncRepository`, `IPanelCladdingWorkbookRepository`, `IPanelReportNavigator`, the three prompt interfaces; `IPanelViewportHighlight` is optional.
+- Ports replaced by fakes: `ILivePanelCladdingRepository` (capturing/stub repositories for the editor and save), `ILivePanelCladdingSurfaceSyncRepository`, `IPanelCladdingWorkbookRepository`, `IPanelReportNavigator`, `ILivePanelSameTypeService`, the prompt interfaces (including `ISameTypeApplyPrompt`); `IPanelViewportHighlight` is optional.
 - WPF windows and the canvas render off-screen in-process; private switches and fields are reached by reflection.
   There is no `InternalsVisibleTo`, so `internal` Live services are covered by the live suite (`tests/Live`, inside Rhino, not part of `Run-Regression.ps1`).
 - Parts that need a Rhino host print `[SKIP]` in a plain run; a managed pass is not live acceptance.
@@ -323,6 +335,8 @@ These notes keep the reasons that used to sit in code comments and are not obvio
   Equal fonts and formats are reused, so repeated saves do not grow the stylesheet.
 - The viewport highlight draws in `DrawForeground`, where depth testing is off, so it stays legible on coplanar panels and generated cladding.
   It draws the Brep edges with `DrawCurve`, because the integer of `DrawBrepWires` is wire density, not pixel thickness (`tests/Checks/Test-ViewportHighlightDrawing.ps1`).
+  The edited panel keeps the dark 6-pixel halo under a 3-pixel pure red line; companions are 2-pixel cyan without a halo and are drawn first, so the red outline stays on top where panels share an edge.
+  Companion Breps are looked up by id once per viewport redraw rather than cached, so a moved or edited panel is never drawn stale.
 - PCweb starts the Wireframe Web launcher through the shell and reads its output from files, so the launcher inherits none of Rhino's handles; a browser it starts would otherwise hold Rhino's handle on the open model and Rhino could no longer save it.
   The launcher's output files are read shared and deleted when possible, and files older than a day are removed on the next run.
 - The material and extrusion catalogues keep loading the valid rows of a workbook; a malformed row stays editable in Excel instead of stopping the editor.

@@ -350,6 +350,40 @@
             <Setter Property="FontSize" Value="12" />
         </Style>
 
+        <Style x:Key="SwitchToggle" TargetType="CheckBox">
+            <Setter Property="Foreground" Value="{StaticResource ForegroundBrush}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <StackPanel Orientation="Horizontal" Background="Transparent">
+                            <Border x:Name="SwitchTrack" Width="30" Height="16" CornerRadius="8"
+                                    Background="{StaticResource BorderStrongBrush}" VerticalAlignment="Center">
+                                <Ellipse x:Name="SwitchThumb" Width="12" Height="12" Margin="2,0"
+                                         Fill="White" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                            </Border>
+                            <ContentPresenter Margin="7,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="SwitchTrack" Property="Background" Value="{StaticResource AccentBrush}" />
+                                <Setter TargetName="SwitchThumb" Property="HorizontalAlignment" Value="Right" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="SwitchTrack" Property="BorderBrush" Value="{StaticResource SelectedViewBrush}" />
+                                <Setter TargetName="SwitchTrack" Property="BorderThickness" Value="1" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.55" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <Style x:Key="SideSection" TargetType="Border">
             <Setter Property="Padding" Value="18,17" />
             <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />
@@ -519,6 +553,21 @@
                                        FontWeight="SemiBold" TextAlignment="Right" Margin="0,1,0,0" />
                             <TextBlock x:Name="OverallHeightText" Text="Height —" FontFamily="Consolas" FontSize="12"
                                        FontWeight="SemiBold" TextAlignment="Right" Margin="0,2,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border x:Name="SameTypeCard" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="18,15,0,0"
+                            Padding="10,7" CornerRadius="5" Background="{StaticResource SurfaceBrush}"
+                            BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                            ToolTip="Panels in the model with the same configuration as this panel in the current view. They are outlined in cyan in the Rhino viewport; this panel is outlined in red.">
+                        <StackPanel>
+                            <TextBlock Text="SAME TYPE" Foreground="{StaticResource MutedBrush}"
+                                       FontSize="9" FontWeight="SemiBold" />
+                            <TextBlock x:Name="SameTypeCountText" Text="0 same cladding" FontFamily="Consolas" FontSize="12"
+                                       FontWeight="SemiBold" TextWrapping="NoWrap" Margin="0,1,0,0" />
+                            <CheckBox x:Name="ApplyToSameTypeToggle" Content="Apply to same type" Margin="0,6,0,0"
+                                      Style="{StaticResource SwitchToggle}" IsChecked="False"
+                                      Checked="OnApplyToSameTypeChanged" Unchecked="OnApplyToSameTypeChanged"
+                                      ToolTip="When on, Save Cladding, Save Extrusions and Save Both also apply the saved configuration to the panels of the same type, after a confirmation. Their dimensions and offsets are kept." />
                         </StackPanel>
                     </Border>
                     <Grid x:Name="ExtrusionAssignmentSection" Panel.ZIndex="10" Width="220"

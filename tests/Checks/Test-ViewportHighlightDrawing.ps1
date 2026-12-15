@@ -19,10 +19,25 @@ if ($source -notmatch 'protected override void DrawForeground\(DrawEventArgs e\)
     throw 'The identifying outline must render in the foreground rather than compete with panel depth.'
 }
 if ($source -notmatch 'foreach \(var edge in brep\.Edges\)' -or
-    $source -notmatch 'DrawCurve\(edge, Color\.FromArgb\(25, 55, 65\), 6\)' -or
-    $source -notmatch 'DrawCurve\(edge, Color\.FromArgb\(0, 230, 255\), 3\)') {
-    throw 'Expected true pixel-width halo and cyan trimmed-edge outline.'
+    $source -notmatch 'PrimaryUnderlayColor = Color\.FromArgb\(25, 55, 65\)' -or
+    $source -notmatch 'PrimaryColor = Color\.FromArgb\(255, 0, 0\)' -or
+    $source -notmatch 'PrimaryUnderlayThickness = 6;' -or
+    $source -notmatch 'PrimaryThickness = 3;' -or
+    $source -notmatch 'DrawCurve\(edge, PrimaryUnderlayColor, PrimaryUnderlayThickness\)' -or
+    $source -notmatch 'DrawCurve\(edge, PrimaryColor, PrimaryThickness\)') {
+    throw 'Expected a true pixel-width dark halo under a 3-pixel pure red outline for the edited panel.'
+}
+if ($source -notmatch 'CompanionColor = Color\.FromArgb\(0, 230, 255\)' -or
+    $source -notmatch 'CompanionThickness = 2;' -or
+    $source -notmatch 'foreach \(var edge in companion\.Edges\)' -or
+    $source -notmatch 'DrawCurve\(edge, CompanionColor, CompanionThickness\)') {
+    throw 'Expected same-configuration panels drawn as a thinner 2-pixel cyan outline without a halo.'
+}
+$companionDraw = $source.IndexOf('DrawCurve(edge, CompanionColor, CompanionThickness)')
+$primaryDraw = $source.IndexOf('DrawCurve(edge, PrimaryColor, PrimaryThickness)')
+if ($companionDraw -lt 0 -or $primaryDraw -lt $companionDraw) {
+    throw 'Same-configuration panels must be drawn before the edited panel so the red outline stays on top.'
 }
 Write-Output '[OK] Rhino API contract: wireDensity is not thickness; DrawCurve supplies pixel thickness.'
-Write-Output '[OK] Foreground boundary outline uses 6-pixel halo and 3-pixel cyan strokes.'
+Write-Output '[OK] Foreground outline: edited panel 6-pixel halo and 3-pixel red; same-configuration panels 2-pixel cyan, drawn first.'
 Write-Output '[LIMIT] Source/API regression only; native viewport appearance still requires Rhino verification.'

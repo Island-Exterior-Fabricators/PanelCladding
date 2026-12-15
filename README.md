@@ -78,8 +78,13 @@ The editor has two views:
   Use **Setup** to choose the project workbook and manage its material catalogue.
 - **Extrusion view** - select frame or intermediate curves and use **Merge**, **Explode**, **Hide**, **Add H**, **Add V** or **Delete**; type offsets to move dividers.
 
+While the editor is open, the viewport outlines the edited panel in red and the other panels with the same configuration in thinner cyan: the same cladding in Cladding view, the same `CW_1.08_FRAME_CONFIG` code in Extrusion view.
+The canvas shows how many there are.
+
 Save with **Save Cladding**, **Save Extrusions** or **Save Both** (needed when the grid size changed).
-To repeat a configuration on other panels, run `PCmatchSrf` (cladding) or `PCmatchCrv` (frames): select the target panels first, then the source panel.
+Turn on **Apply to same type** on the canvas to also apply the saved cladding or frame configuration to the panels outlined in cyan: each save then asks for confirmation, the other panels keep their own dimensions and offsets, and one Undo reverts everything.
+The switch is off each time the editor opens; panels it cannot write get a `check!` dot, and the written panels stay selected for `PCbake`.
+To repeat a configuration on other panels by hand, run `PCmatchSrf` (cladding) or `PCmatchCrv` (frames): select the target panels first, then the source panel.
 `PCcrvTemplate` applies a quick full-run merge to panels that have no frame configuration yet.
 
 ### 5. Bake the geometry
