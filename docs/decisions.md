@@ -418,7 +418,7 @@ Codes skip I and O and are never reassigned or reused, and change detection igno
 Keeping the full text on each panel means layouts still read and load when the sheet is locked or missing.
 A code without its text fails with `PANEL_FRAME_CONFIG_BACKUP_MISSING` rather than guessing.
 
-**Status:** superseded in part on 2026-12-15 by "Panel data is read only from `UD_` keys; deprecated keys have no effect": a code without its text no longer fails but reads as the full lattice with a warning; the readable text and the derived code stand
+**Status:** superseded in part on 2026-12-15 by "Panel data is read only from `UD_` keys; deprecated keys have no effect": a code without its text no longer fails but reads as the full lattice with a warning; and in part on 2026-12-15 by "The naming sheet and the `CW_1.08` / `CW_4` outputs are behind two PCauto switches, off by default": the code is derived from the model's own registry, not the sheet, and only written with naming convention sync on; the readable text stands
 
 ### 2026-10-23 — The naming sheet is written on save and never blocks it
 
@@ -430,7 +430,7 @@ Since 2026-10-26, other models read the sheet but do not write it.
 **Why:** `File.Replace` needs a backup file, and the project share and a synced cloud drive keep hold of that backup.
 Several models share one sheet, and saving a secondary model changed which codes were marked used or unused.
 
-**Status:** current
+**Status:** superseded in part on 2026-12-15 by "The naming sheet and the `CW_1.08` / `CW_4` outputs are behind two PCauto switches, off by default": the sheet is written only with naming convention sync on and no model reads it any more; the write rules stand
 
 ### 2026-10-26 — Per-project code format in the workbook; assigned codes never move
 
@@ -901,7 +901,7 @@ Existing models without a stored choice also stop refreshing the four keys that 
 ### 2026-12-14 — PCeditor shows and applies to panels of the same type
 
 **Chosen:** While `PCeditor` is open, the viewport draws the edited panel in pure red over the existing dark 6-pixel halo and every other panel of the same type as a 2-pixel cyan outline without a halo, drawn first.
-The same type follows the editor view: the same `UD_CLADDING_LOGIC` in Cladding view and the same `CW_1.08_FRAME_CONFIG` code in Extrusion view, over every panel in the project panel scope.
+The same type follows the editor view: the same `UD_CLADDING_LOGIC` in Cladding view and the same `CW_1.08_FRAME_CONFIG` code in Extrusion view (since 2026-12-15 the same `UD_FRAME_CONFIG` configuration), over every panel in the project panel scope.
 The cladding comparison canonicalizes the parsed cell map into each cell's material and the partition of cells into regions, so two logics that differ only in which cell of a region owns the material count as the same.
 A canvas card at the top left shows the count for the current view (`12 same cladding`) and holds the **Apply to same type** switch, which is off each time the editor opens and stays on through the reload after Save Both.
 With the switch on, a save confirms in one dialog and then saves the panel and runs the existing `PCmatchSrf` and `PCmatchCrv` planners and match service from the saved panel, inside one Undo record; a changed H/V count offers to save this panel only.
@@ -944,3 +944,24 @@ Release notes are written when a release is prepared; they should say that 1.4.7
 **Other options:** Looking the code up in the registry or the naming sheet (rejected by the owner); keeping the failure for text that does not fit the grid; warning also for panels without tracks; keeping `Plane`, `Config` and `AUTO_panel` out of the list; folding rule A09 into A11.
 
 **Status:** current; supersedes "`UD_` keys for plug-in payloads, migrated lazily" and, in part, "Frame configuration is readable text on the panel plus a code"
+
+### 2026-12-15 — The naming sheet and the `CW_1.08` / `CW_4` outputs are behind two PCauto switches, off by default
+
+**Chosen:** Every value the plug-in needs is in `UD_` keys, the offsets and the identity keys; the naming convention sheet, `CW_1.08_FRAME_CONFIG` and the `CW_4.<cc>_CLADDING_<c><R>` keys are outputs only.
+PCauto has two independent output switches, stored per document as `on`/`off` in `PanelCladdingEditor.NamingConventionSync` and `PanelCladdingEditor.CladdingCellKeys`; absent means off, also in models that never saved a PCauto choice.
+"Naming convention sync" controls `CW_1.08_FRAME_CONFIG` and the sheet; "Cladding cell keys (CW_4.xx_CLADDING)" controls the `CW_4` keys, which the cladding writers fill one way from `UD_CLADDING_LOGIC` and nothing reads.
+Ticking a switch that was off shows a warning naming the values the plug-in takes over, and the switch is ticked only after OK; changing a switch writes nothing to panels by itself.
+With a switch off, every panel write (editor save, PCcreate, PCmatchSrf/Crv, PCsync, PCbake identity, the same-type apply and PCclear) puts the keys it controls back exactly as they were, through one retention step (`PanelCladdingOutputSettings.Retain`) inside `LivePanelCladdingCidService.Normalize`, so no write adds, changes or deletes them.
+No model reads the sheet: the PNL format comes from the `PanelCladdingEditor.PNLFormat` document string that PCtemplatePNL writes, the frame-config code registry is built from the model alone, and the sheet is opened only to write it, only with the switch on and only from the main model; its rows never change the model's codes.
+Same extrusion in PCeditor compares the canonical `UD_FRAME_CONFIG` text instead of the code.
+PCtemplatePNL keeps working whatever the switch.
+
+**Why:** These were the owner's requirements in the issue.
+A retention step at the one place every panel write already passes keeps the rule in one place instead of in each planner, and it is what makes "left exactly as they are" hold for writers that delete keys as well as those that add them.
+Comparing the configuration text groups the same panels the code would, because codes map one to one to configurations, and gives the same answer whether or not codes are written.
+Codes are assigned only while the switch is on, so a model that turns it on later assigns them then, from its own registry, and they never move afterwards.
+Release notes are written when a release is prepared; they should say that colleagues on 1.4.7 or older still write these keys and sync the sheet on save.
+
+**Other options:** One token inside `PanelCladdingEditor.AutoAttributesOff` (its "absent means default" and `none` semantics are tied to the auto keys and older versions parse it); filtering in each planner; assigning codes while the switch is off; keeping the sheet's PNL format as the source; deriving the `CW_4` keys from the logic in every normalized write, including PCbake (the issue keeps today's writers); dropping the `CW_1.08` blank placeholder that PCpid writes for a missing setup key (kept, because PCpid only adds a blank slot where the key is absent and never changes a value).
+
+**Status:** current; supersedes in part "The naming sheet is written on save and never blocks it" and "Frame configuration is readable text on the panel plus a code"

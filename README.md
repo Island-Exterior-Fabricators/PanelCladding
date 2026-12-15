@@ -23,12 +23,12 @@ No MCP server, .NET SDK or administrator access is needed.
 | `PCsyncCrv` | Reads edited extrusion curves back into the panel's grid. |
 | `PCreport` | Checks the model's layers, panel attributes and managed geometry without changing anything. Click an issue to zoom to it; export to Excel. |
 | `PCweb` | Opens the saved model in [Wireframe Web](https://github.com/Island-Exterior-Fabricators/wireframe-web/releases), the team's read-only web viewer, if it is installed. |
-| `PCauto` | Opens a dialog that switches single auto attributes (width, height, dimension, area, weight) off or on for the active model; every switch except `UD_PLANE` is off until switched on, and `UD_PLANE` always stays on. |
+| `PCauto` | Opens a dialog that switches single auto attributes (width, height, dimension, area, weight) off or on for the active model; every switch except `UD_PLANE` is off until switched on, and `UD_PLANE` always stays on. Two output switches, also off by default, let the plug-in write the naming convention sheet with `CW_1.08_FRAME_CONFIG` and the `CW_4.xx_CLADDING` keys, after a warning. |
 
 The plug-in also works in the background:
 
 - **Panel auto attributes** - the panel frame (`UD_PLANE`) stays current on every panel as panels are added, edited or moved; width, height, dimension, area and weight are off by default, and `PCauto` switches single values on or off for a model.
-- **Naming-convention sync** - saving the project's main model, `<CODE> - Wireframe.3dm`, updates the code tables in `<CODE> - Naming Convention.xlsx` next to it.
+- **Naming-convention sync** - with the `PCauto` switch on, saving the project's main model, `<CODE> - Wireframe.3dm`, updates the code tables in `<CODE> - Naming Convention.xlsx` next to it; no model reads the sheet.
 
 ## How to use
 
@@ -50,7 +50,7 @@ This is the short version.
 
   Baked layers are created for you.
   Layers named `Not in Scope` or `By Others` are skipped.
-- Keep `<CODE> - Naming Convention.xlsx` next to the model, and close it in Excel while you work.
+- With naming convention sync on in `PCauto`, keep `<CODE> - Naming Convention.xlsx` next to the model, and close it in Excel while you work.
 
 ### 1. Set up the project
 
@@ -78,7 +78,7 @@ The editor has two views:
   Use **Setup** to choose the project workbook and manage its material catalogue.
 - **Extrusion view** - select frame or intermediate curves and use **Merge**, **Explode**, **Hide**, **Add H**, **Add V** or **Delete**; type offsets to move dividers.
 
-While the editor is open, the viewport outlines the edited panel in red and the other panels with the same configuration in thinner cyan: the same cladding in Cladding view, the same `CW_1.08_FRAME_CONFIG` code in Extrusion view.
+While the editor is open, the viewport outlines the edited panel in red and the other panels with the same configuration in thinner cyan: the same cladding in Cladding view, the same `UD_FRAME_CONFIG` configuration in Extrusion view.
 The canvas shows how many there are.
 
 Save with **Save Cladding**, **Save Extrusions** or **Save Both** (needed when the grid size changed).

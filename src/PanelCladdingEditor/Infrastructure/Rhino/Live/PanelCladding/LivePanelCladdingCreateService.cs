@@ -135,7 +135,7 @@ public sealed class LivePanelCladdingCreateService : ILivePanelCladdingCreateSer
             {
                 proposed.SetUserString(key, value);
             }
-            bool identityChanged = LivePanelCladdingCidService.Normalize(document, proposed);
+            bool identityChanged = LivePanelCladdingCidService.Normalize(document, original, proposed);
             if (identityChanged || !UserTextEquals(original, proposed))
             {
                 prepared.Add(new PreparedPanelMutation(panelObject, original, proposed));

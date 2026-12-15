@@ -20,7 +20,7 @@ public sealed class PanelSameTypeGroups
 
     public Guid PanelObjectId { get; init; }
     public string CladdingSignature { get; init; } = string.Empty;
-    public string FrameConfigCode { get; init; } = string.Empty;
+    public string FrameConfigSignature { get; init; } = string.Empty;
     public IReadOnlyList<Guid> SameCladding { get; init; } = Array.Empty<Guid>();
     public IReadOnlyList<Guid> SameExtrusion { get; init; } = Array.Empty<Guid>();
     public int SameCladdingNotEditable { get; init; }

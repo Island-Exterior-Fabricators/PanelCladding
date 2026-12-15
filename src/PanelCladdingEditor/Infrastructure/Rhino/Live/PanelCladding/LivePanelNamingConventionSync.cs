@@ -20,6 +20,7 @@ internal static class LivePanelNamingConventionSync
     private static readonly HashSet<uint> ReportedMissing = new();
     private static readonly HashSet<uint> ReportedJobCode = new();
     private static readonly HashSet<uint> ReportedSecondaryModel = new();
+    private static readonly HashSet<uint> ReportedFormat = new();
     private static bool _registered;
 
     internal static void Register()
@@ -33,10 +34,10 @@ internal static class LivePanelNamingConventionSync
     private static void OnCloseDocument(object? sender, DocumentEventArgs args)
     {
         LivePanelFrameConfigCodes.Forget(args.DocumentSerialNumber);
-        LivePanelNamingFormat.Forget(args.DocumentSerialNumber);
         ReportedMissing.Remove(args.DocumentSerialNumber);
         ReportedJobCode.Remove(args.DocumentSerialNumber);
         ReportedSecondaryModel.Remove(args.DocumentSerialNumber);
+        ReportedFormat.Remove(args.DocumentSerialNumber);
     }
 
     private static void OnEndSaveDocument(object? sender, DocumentSaveEventArgs args)
@@ -44,6 +45,7 @@ internal static class LivePanelNamingConventionSync
         try
         {
             if (args.ExportSelected || args.Document is not RhinoDoc document || IsAutoSave(args.FileName)) return;
+            if (!LivePanelOutputSettings.Read(document).NamingConventionSync) return;
             Sync(document, args.FileName);
         }
         catch (Exception exception)
@@ -57,12 +59,18 @@ internal static class LivePanelNamingConventionSync
         string modelPath = (string.IsNullOrWhiteSpace(savedPath) ? document.Path : savedPath) ?? string.Empty;
         string projectCode = PanelCladdingProjectService.CodeFromDocumentPath(modelPath);
         if (projectCode.Length == 0) return;
+        if (!PanelCladdingProjectService.IsMainModelPath(modelPath))
+        {
+            if (ReportedSecondaryModel.Add(document.RuntimeSerialNumber))
+            {
+                RhinoApp.WriteLine($"PanelCladdingEditor: the naming convention sheet is written only when " +
+                    $"{PanelCladdingProjectService.MainModelFileName(projectCode)} is saved; {Path.GetFileName(modelPath)} does not write it.");
+            }
+            return;
+        }
         string? path = ResolvePath(document, savedPath, projectCode);
         bool exists = path is not null && File.Exists(path);
-        var sheet = exists ? Workbook.Read(path!) : null;
-        PanelNamingFormat format = sheet is { Success: true, Data: not null }
-            ? LivePanelNamingFormat.Remember(document, sheet.Data)
-            : LivePanelNamingFormat.ForDocument(document);
+        PanelNamingFormat format = LivePanelNamingFormat.ForDocument(document);
         PanelFrameConfigCodeRegistry registry = LivePanelFrameConfigCodes.ForDocument(document);
         Snapshot? snapshot = ReadModel(document, registry, projectCode);
         if (snapshot is null) return;
@@ -72,6 +80,7 @@ internal static class LivePanelNamingConventionSync
                 $"code that does not match {PanelCladdingKeyService.FrameConfigBackupKey}; the layout follows {PanelCladdingKeyService.FrameConfigBackupKey} " +
                 "and the code is corrected on the next panel write. Use PCmatchCrv or PCeditor to change a frame configuration.");
         }
+        var sheet = exists ? Workbook.Read(path!) : null;
         if (!exists || sheet is null)
         {
             if (ReportedMissing.Add(document.RuntimeSerialNumber))
@@ -86,21 +95,21 @@ internal static class LivePanelNamingConventionSync
             RhinoApp.WriteLine($"PanelCladdingEditor: {sheet.Message}");
             return;
         }
+        string sheetFormat = sheet.Data.RecordedFormat.Trim();
+        if (sheetFormat.Length > 0 && PanelNamingFormat.Parse(sheetFormat).Data != format &&
+            ReportedFormat.Add(document.RuntimeSerialNumber))
+        {
+            RhinoApp.WriteLine($"PanelCladdingEditor: {Path.GetFileName(path)} records PNL format '{sheetFormat}' but this model uses " +
+                $"'{format.Serialize()}'; codes follow the model. Run PCtemplatePNL in this model to record the project's format.");
+        }
         foreach ((string code, string config) in sheet.Data.FrameConfigs)
         {
-            if (!PanelFrameConfigFormat.IsFormatted(config) || registry.Register(code, config).Success) continue;
-            string modelConfig = registry.TryGetConfig(code, out string known) ? known : string.Empty;
+            if (!PanelFrameConfigFormat.IsFormatted(config)) continue;
+            bool codeKnown = registry.TryGetConfig(code, out string modelConfig);
+            bool configKnown = registry.TryGetCode(config, out string modelCode);
+            if ((!codeKnown && !configKnown) || (codeKnown && modelConfig == config)) continue;
             RhinoApp.WriteLine($"PanelCladdingEditor: {Path.GetFileName(path)} lists Frame-Config {code} as '{config}' but the model " +
-                (modelConfig.Length > 0 ? $"uses {code} for '{modelConfig}'" : $"codes '{config}' differently") + "; the sheet row is left as it is.");
-        }
-        if (!PanelCladdingProjectService.IsMainModelPath(modelPath))
-        {
-            if (ReportedSecondaryModel.Add(document.RuntimeSerialNumber))
-            {
-                RhinoApp.WriteLine($"PanelCladdingEditor: {Path.GetFileName(path)} is updated only when " +
-                    $"{PanelCladdingProjectService.MainModelFileName(projectCode)} is saved; {Path.GetFileName(modelPath)} only reads it.");
-            }
-            return;
+                (codeKnown ? $"uses {code} for '{modelConfig}'" : $"codes '{config}' as {modelCode}") + "; the sheet row is left as it is.");
         }
         string jobCode = snapshot.ProjectCode;
         if (sheet.Data.JobCodeWidth > 0 && !PanelNamingConventionService.JobCodeFits(jobCode, sheet.Data.JobCodeWidth) &&

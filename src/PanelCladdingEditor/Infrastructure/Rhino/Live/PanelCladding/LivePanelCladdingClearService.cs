@@ -97,6 +97,7 @@ public sealed class LivePanelCladdingClearService : ILivePanelCladdingClearServi
             {
                 proposed.DeleteUserString(key);
             }
+            LivePanelOutputSettings.Retain(document, original, proposed);
             prepared.Add(new PreparedPanel(rhinoObject, original, proposed));
         }
 

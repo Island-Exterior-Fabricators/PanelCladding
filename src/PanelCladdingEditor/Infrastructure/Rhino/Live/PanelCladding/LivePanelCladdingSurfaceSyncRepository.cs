@@ -971,7 +971,7 @@ public sealed class LivePanelCladdingSurfaceSyncRepository : ILivePanelCladdingS
             proposed.SetUserString(PanelCladdingKeyService.UnitWidthKey, panelWrite.UnitWidth);
             proposed.SetUserString(PanelCladdingKeyService.UnitHeightKey, panelWrite.UnitHeight);
             proposed.SetUserString(PanelCladdingKeyService.UnitDimensionKey, panelWrite.UnitDimension);
-            LivePanelCladdingCidService.Normalize(document, proposed);
+            LivePanelCladdingCidService.Normalize(document, original, proposed);
             prepared.Add(new PreparedObject(rhinoObject, original, proposed, panelWrite, panelWrite.ObjectId));
         }
 

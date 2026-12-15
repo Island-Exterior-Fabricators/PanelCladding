@@ -48,6 +48,12 @@
             <TextBlock Text="Unticked values are no longer refreshed and keep their current text."
                        Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,10,0,0"
                        TextWrapping="Wrap" />
+            <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,16,0,14" />
+            <TextBlock Text="Outputs" FontSize="13" FontWeight="SemiBold" />
+            <TextBlock Text="Off by default. When on, the plug-in overwrites these values on the panels it writes; it never reads them."
+                       Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,2,0,10"
+                       TextWrapping="Wrap" />
+            <StackPanel x:Name="OutputList" />
         </StackPanel>
         <Border Grid.Row="2" Background="#F8FAFA" BorderBrush="{StaticResource BorderBrush}"
                 BorderThickness="0,1,0,0">

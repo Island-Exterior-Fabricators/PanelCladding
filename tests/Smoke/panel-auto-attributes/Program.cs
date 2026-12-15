@@ -128,7 +128,7 @@ internal static class Program
         root.Arrange(new Rect(0, 0, 460, height));
         root.UpdateLayout();
 
-        CheckBox[] boxes = Descendants<CheckBox>(root).ToArray();
+        CheckBox[] boxes = Descendants<CheckBox>(root).Where(box => dialog.KeyBoxes.Values.Contains(box) || !box.IsEnabled).ToArray();
         Require(boxes.Length == 6, $"The dialog lists the six auto keys ({boxes.Length}).");
         CheckBox plane = boxes.Single(box => !box.IsEnabled);
         Require(plane.IsChecked == true && Descendants<TextBlock>(plane).Any(text => text.Text == Plane),
