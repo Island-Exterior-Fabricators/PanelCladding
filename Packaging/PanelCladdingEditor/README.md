@@ -27,7 +27,7 @@ A one-row/one-column case with no applicable run remains mask-free.
 Surface commands operate only on cladding Breps; curve commands operate only on extrusion curves.
 
 Since 1.4.7, while `PCeditor` is open, the Rhino viewport outlines the edited panel in red and every other panel of the same type in a thinner cyan.
-The same type follows the editor's view: in Cladding view it is the panels whose `UD_CLADDING_LOGIC` has the same cells, materials and ownership (compared as parsed cells, so key order, spacing and case do not matter); in Extrusion view it is the panels with the same `UD_FRAME_CONFIG` configuration (the `CW_1.08_FRAME_CONFIG` code until 1.4.7; since 1.4.8 the group is the same whether or not codes are written).
+The same type follows the editor's view: in Cladding view it is the panels whose `UD_CLADDING_LOGIC` has the same cells, materials and ownership (compared as parsed cells, so key order, spacing and case do not matter); in Extrusion view it is the panels with the same `UD_FRAME_CONFIG` configuration (the `CW_1.08_FRAME_CONFIG` code until 1.4.7; since 1.5.0 the group is the same whether or not codes are written).
 Every panel in the project's `Surfaces - PNL` tree counts, except `Not in Scope` and `By Others` layers; a panel without cladding logic or without a readable configuration has no same-type panels in that view.
 The groups come from the values stored on the edited panel when the editor opened or last saved, not from unsaved edits, and the count shows on the canvas (for example `12 same cladding`).
 Hidden panels and panels not active in a viewport are not outlined; closing the editor removes every outline.
@@ -76,13 +76,13 @@ Since 1.1.0, panel attributes follow the project naming convention workbook `<PR
 Since 1.2.5 the plug-in never overwrites or deletes the hand-assigned fields: `CW_1.09_FRAME_TYPE`, `CW_1.10_*`, `CW_1.12_INSTALL_SEQUENCE`, `CW_2.06_PENETRATION_DIMENSION`, `CW_7.00_*`.
 PCpid adds a blank placeholder only for a setup key that does not exist yet.
 
-Since 1.4.8 the plug-in reads a panel's managed data only from `UD_FRAME_CONFIG`, `UD_CLADDING_LOGIC` and `UD_FRAME_ASSIGNMENTS`, plus the `CW_2.03`/`CW_2.04` offsets and the identity, hand-input and auto keys.
+Since 1.5.0 the plug-in reads a panel's managed data only from `UD_FRAME_CONFIG`, `UD_CLADDING_LOGIC` and `UD_FRAME_ASSIGNMENTS`, plus the `CW_2.03`/`CW_2.04` offsets and the identity, hand-input and auto keys.
 Deprecated keys have no effect: no command reads them, renames them or deletes them, except that `PCclear` removes them and `PCreport` lists the panels that still carry them.
 They are matched by their exact full name, case ignored, never by key number, so a user key such as `CW_1.10_CAD_TYPE` or `CW_2.10_FOO` is never treated as deprecated.
 The deprecated keys are `CW_9.01_CLADDING_LOGIC`, `CW_9.02_FRAME_CONFIG`, `CW_2.09_FRAME_ASSIGNMENTS`, `CW_2.10_MERGE_MASK`, `CW_2.11_HIDE_MASK`, `CW_2.12_DELETE_MASK`, `CW_2.13_CLADDING_LOGIC`, `CW_1.03_CLADDING_CELLS`, `CW_2.14_CLADDING_TYPE`, `CW_2.13_CLADDING_TYPE`, `CW_1.10_CLADDING_TYPE`, `CW_4.00_CLADDING_TYPE`, `CW_4.00_CLADDING_SIGNATURE`, `Signature`, `CW_1.5D_FRAME TYPOLOGY`, `Plane`, `Config` and `AUTO_panel`.
 A panel whose data is only in deprecated keys (for example `CW_9.01`/`CW_9.02` from 1.1.0–1.2.1 or the binary masks) loads as the full lattice with unconfigured cladding and no assignments.
 
-Since 1.4.8 `PCclear` opens a dialog after the panel selection, with two options; every run starts with the defaults, and the choice is not stored.
+Since 1.5.0 `PCclear` opens a dialog after the panel selection, with two options; every run starts with the defaults, and the choice is not stored.
 **Clear all other values (UD)**, ticked by default, deletes `UD_CLADDING_LOGIC`, `UD_FRAME_CONFIG`, `UD_FRAME_ASSIGNMENTS` and every deprecated key listed above, by exact name.
 **Clear H&V**, unticked by default, deletes the `CW_2.03_OFFSET_H<i>` and `CW_2.04_OFFSET_V<i>` offsets; ticking it also ticks and locks the UD option, because the UD values no longer fit the grid once the offsets are gone.
 Cancel, or Clear with nothing ticked, changes nothing.
@@ -135,7 +135,7 @@ The switches apply only to this background refresh: `PCcreate`, `PCpid`, `PCsync
 Plug-in versions before `PCauto` ignore the string and refresh every value.
 Versions 1.4.3 and 1.4.4 read a saved choice as 1.4.5 does, `none` included, but still refresh the weight in a model without the string; versions 1.4.5 and 1.4.6 refresh every value except the weight there.
 
-Since 1.4.8 `PCauto` also has two output switches, both off by default, also in models that never saved a choice:
+Since 1.5.0 `PCauto` also has two output switches, both off by default, also in models that never saved a choice:
 - **Naming convention sync** writes `CW_1.08_FRAME_CONFIG` on every panel the plug-in writes and the naming convention sheet when the main model is saved.
 - **Cladding cell keys (CW_4.xx_CLADDING)** writes the `CW_4.<cc>_CLADDING_<c><R>` keys from `UD_CLADDING_LOGIC` whenever a panel's cladding is written (PCeditor Save Cladding, `PCmatchSrf`, `PCsyncSrf`); they are never read back.
 
@@ -146,7 +146,7 @@ The switches are saved in the document strings `PanelCladdingEditor.NamingConven
 
 With naming convention sync on, every save of the project's main model, `<PROJECT> - Wireframe.3dm` (the whole file name, any case), updates the code tables in the PNL sheet.
 Since 1.2.1 other models of the project, such as `XYZ - Wireframe_STN.3dm` or a copy like `ABC - Wireframe - v2.3dm`, never write the sheet and print once per session that only the main model updates it.
-Since 1.4.8 no model reads the sheet for its format, reserved codes or anything else: the format comes from the model's copy (below), Frame-Config codes come from the model, and a sheet row that disagrees with the model is reported and left as it is.
+Since 1.5.0 no model reads the sheet for its format, reserved codes or anything else: the format comes from the model's copy (below), Frame-Config codes come from the model, and a sheet row that disagrees with the model is reported and left as it is.
 Each table is found by its title in row 12 (`Unit-Type`, `Wall-Type`, `Frame-Config`, `Frame-Type`, matched ignoring case, spaces and hyphens): the code is in the title's column, the description in the next one, and the rows start at row 13.
 Missing titles are added in E, H and J; Frame-Type under its row-7 header (else L), and only once there is a frame type to record.
 Wall-Type codes are single letters (`A`, `B`, …, no `I`/`O`) for the `CW_1.07_WALL_TYPE` values.
@@ -165,7 +165,7 @@ Letters `I` and `O` are never used.
 Definition is always `01` and, like every two-digit segment, continues `01`..`99`, `A1`..`Z9`, `AA`..`ZZ`.
 A format that codes already written in the sheet do not fit is refused, because codes never move.
 The command then lays out the PNL sheet: the row-7 segments (Wall-Type as wide as its code, the others at least two columns; a segment that is too narrow gains columns at its end and everything to its right moves), the example row 8 (one character per cell, merged across the segment for a one-character code), the row-12 titles and 24 placeholder codes under each table (none for grouped `AA`/`A1` frame configurations).
-The format is stored in the workbook's custom property `PanelCladdingEditor.PNLFormat`, so every model of the project shares it; each model also keeps a copy in the document string of the same name, and since 1.4.8 uses only that copy, so run `PCtemplatePNL` in each model that should follow a recorded format.
+The format is stored in the workbook's custom property `PanelCladdingEditor.PNLFormat`, so every model of the project shares it; each model also keeps a copy in the document string of the same name, and since 1.5.0 uses only that copy, so run `PCtemplatePNL` in each model that should follow a recorded format.
 Close the workbook in Excel first.
 For XYZ the answers are `A`, `A`, `01`, `001`; ABC, which has no recorded format, keeps `A`, `AA`, `01`, `01`, `01`.
 
@@ -314,14 +314,14 @@ This key stores the cladding JSON, separate from the hidden segments in `UD_FRAM
 
 `UD_CLADDING_LOGIC` is the only cladding the plug-in reads.
 Each cell holds its material code (owner cell), its owner's label (member cell) or `""` (unassigned).
-The `CW_4.xx_CLADDING_*` keys are output for schedules and scripts, written on cladding saves only with the `PCauto` switch "Cladding cell keys" on (since 1.4.8; always before), and never read: their number or content cannot stop a panel from loading.
+The `CW_4.xx_CLADDING_*` keys are output for schedules and scripts, written on cladding saves only with the `PCauto` switch "Cladding cell keys" on (since 1.5.0; always before), and never read: their number or content cannot stop a panel from loading.
 
 - Unconfigured panel (no `UD_CLADDING_LOGIC`): it loads from the `CW_2.03`/`CW_2.04` offsets alone, with blank cells.
   `PCcreate` writes no `CW_4` placeholders or logic and leaves any `CW_4` keys already on the panel untouched; `PCsyncCrv` leaves its cladding keys alone; `PCmatchSrf` refuses it as a source.
 - Configured panel: the logic must name exactly the cells of the H/V grid (`PANEL_CLADDING_LOGIC_GRID_MISMATCH` otherwise); a `UD_FRAME_CONFIG` that does not fit H/V reads as the full lattice with a warning.
   Rerunning `PCcreate` keeps the logic when the grid size is unchanged and deletes it when the grid size changed.
   In `PCeditor`, a grid-size change on a configured panel must be saved with Save Both.
-- Logic saved before 1.2.4 holds ownership only; since 1.4.8 `CW_4` is never read, so such a panel loads with its owner cells blank until its materials are assigned and saved again.
+- Logic saved before 1.2.4 holds ownership only; since 1.5.0 `CW_4` is never read, so such a panel loads with its owner cells blank until its materials are assigned and saved again.
   `PCsyncSrf` combines that saved owner graph with current Rhino surface coverage and material layers, while edited splits and merges remain geometry-authoritative.
 
 Since version 1.0.85, panel roles come from `CW_1.06_UNIT_TYPE` (since 1.1.0 together with `CW_5.00_DEFINITION_A`, see above; before 1.1.0 `flat` had no suffix, `corner_parent` used `_P` and `corner_child` `_C`, and `-P`/`-C` before 1.0.99).
@@ -360,7 +360,7 @@ Every baked cladding Brep persists its complete logical coverage under `Merge_Ma
 A complete baked coverage partition lets `PCsyncSrf` distinguish a hidden mullion inside one merged surface from an obsolete boundary between separate surfaces.
 Unmarked surface sets do not preserve geometry-missing offsets from the PCeditor parent graph; unmatched stored values are cleared and the geometry-derived canonical coverage is then written.
 Mixed or invalid coverage fails before mutation rather than guessing.
-The former `CW_1.03_CLADDING_CELLS` name is not read since 1.4.8, and sync leaves it on the surface as it is.
+The former `CW_1.03_CLADDING_CELLS` name is not read since 1.5.0, and sync leaves it on the surface as it is.
 
 Combined cladding types and cladding signatures are suspended: the plug-in writes no type or signature keys, and the editor shows no cladding type preview.
 Material, owner-graph, and topology validation remain active.
@@ -369,7 +369,7 @@ The old identity/workbook utilities remain dormant for a future design decision.
 Frame configuration is the readable `UD_FRAME_CONFIG` text, plus the `CW_1.08` code when naming convention sync is on.
 A saved default grid also gets a complete config.
 No dimensions, profile definitions or generated typology hash are included in this value.
-The versioned JSON once stored in `CW_1.08_FRAME_CONFIG` (1.0.96 to 1.0.99) and the binary masks are not read since 1.4.8.
+The versioned JSON once stored in `CW_1.08_FRAME_CONFIG` (1.0.96 to 1.0.99) and the binary masks are not read since 1.5.0.
 
 `UD_FRAME_ASSIGNMENTS` stores the version-2 assignment JSON: `f` contains perimeter assignments, `s` segment assignments, `d` profile definitions and calculation settings, and `x` length modifiers.
 No assigned profiles means this key is removed.
